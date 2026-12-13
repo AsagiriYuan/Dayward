@@ -1,0 +1,507 @@
+use chrono::{Datelike, Local, NaiveDate};
+use serde::{Deserialize, Serialize};
+use std::os::windows::ffi::OsStrExt;
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+};
+
+pub const DESKTOP_LIMIT: usize = 3;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Member {
+    pub id: u64,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<crate::icons::Platform>,
+    pub end: NaiveDate,
+    pub start: Option<NaiveDate>,
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<Period>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminded_days: Vec<u8>,
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    Day,
+    Month,
+    Year,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Period {
+    pub amount: u32,
+    pub unit: Unit,
+}
+
+impl Period {
+    pub fn end(self, start: NaiveDate) -> Option<NaiveDate> {
+        use chrono::{Days, Months};
+        if self.amount == 0 {
+            return None;
+        }
+        match self.unit {
+            Unit::Day => start.checked_add_days(Days::new(self.amount.into())),
+            Unit::Month => start.checked_add_months(Months::new(self.amount)),
+            Unit::Year => start.checked_add_months(Months::new(self.amount.checked_mul(12)?)),
+        }
+        .filter(|end| end.year() <= 9999)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CardStyle {
+    pub size: i32,
+    pub compact: bool,
+    pub transparency: Option<i32>,
+}
+
+impl Default for CardStyle {
+    fn default() -> Self {
+        Self {
+            size: 1,
+            compact: false,
+            transparency: None,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Store {
+    pub version: u32,
+    pub members: Vec<Member>,
+    #[serde(default = "default_appearance")]
+    pub appearance: i32,
+    #[serde(default)]
+    pub desktop_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_position: Option<crate::placement::Position>,
+    #[serde(default)]
+    pub desktop_locked: bool,
+    #[serde(default)]
+    pub card_style: CardStyle,
+    #[serde(default)]
+    pub reminders: crate::reminders::Settings,
+    #[serde(default)]
+    pub dynamic_colors: bool,
+    #[serde(default)]
+    pub frosted_desktop: bool,
+    #[serde(default)]
+    pub prefer_acrylic_desktop: bool,
+    #[serde(default)]
+    pub live_wallpaper: bool,
+    #[serde(default = "default_frosted_board")]
+    pub frosted_board: bool,
+    #[serde(default = "default_frosted_board")]
+    pub prefer_acrylic_board: bool,
+    #[serde(default)]
+    pub wallpaper_source: String,
+}
+impl Store {
+    pub fn member_index(&self, id: u64) -> Result<usize, &'static str> {
+        let mut matches = self.members.iter().enumerate().filter(|(_, m)| m.id == id);
+        let (index, _) = matches.next().ok_or("会员已不存在，请重新打开看板")?;
+        if matches.next().is_some() {
+            return Err("存档中有重复的会员编号，已取消本次操作以保留原记录");
+        }
+        Ok(index)
+    }
+
+    pub fn next_id(&self) -> Result<u64, &'static str> {
+        self.members
+            .iter()
+            .map(|m| m.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or("会员编号已用尽，无法新增会员")
+    }
+
+    pub fn check_pin(&self, index: Option<usize>, pinned: bool) -> Result<(), &'static str> {
+        if pinned
+            && !index.is_some_and(|i| self.members[i].pinned)
+            && self.members.iter().filter(|m| m.pinned).count() >= DESKTOP_LIMIT
+        {
+            return Err("桌面卡已选满，请先取消一项。");
+        }
+        Ok(())
+    }
+
+    pub fn clear_desktop_if_unselected(&mut self) {
+        if !self.members.iter().any(|member| member.pinned) {
+            self.desktop_enabled = false;
+        }
+    }
+}
+fn default_frosted_board() -> bool {
+    true
+}
+fn default_appearance() -> i32 {
+    2
+}
+pub fn today() -> NaiveDate {
+    Local::now().date_naive()
+}
+#[cfg(test)]
+pub static TEST_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+pub fn path() -> io::Result<PathBuf> {
+    TEST_PATH
+        .get()
+        .cloned()
+        .ok_or_else(|| io::Error::other("测试存档尚未初始化"))
+}
+
+#[cfg(not(test))]
+pub fn path() -> io::Result<PathBuf> {
+    Ok(PathBuf::from(
+        std::env::var_os("LOCALAPPDATA").ok_or_else(|| io::Error::other("缺少 LOCALAPPDATA"))?,
+    )
+    .join("Dayward")
+    .join("members.json"))
+}
+pub enum Startup {
+    Ready(Store),
+    Recover(Recovery),
+}
+
+pub struct Recovery {
+    path: PathBuf,
+    damaged: Option<Vec<u8>>,
+    backup: Vec<u8>,
+    store: Store,
+}
+
+impl Recovery {
+    pub fn restore(self) -> io::Result<(Store, Option<PathBuf>)> {
+        if read_optional(&self.path)? != self.damaged {
+            return Err(io::Error::other(
+                "主存档在确认期间发生变化，请重新打开循日。",
+            ));
+        }
+
+        let archived = if let Some(damaged) = self.damaged {
+            let timestamp = Local::now().format("%Y%m%d-%H%M%S-%3f");
+            let archived = self
+                .path
+                .with_file_name(format!("members.corrupt-{timestamp}.json"));
+            let mut file = fs::File::create_new(&archived)?;
+            file.write_all(&damaged)?;
+            file.sync_all()?;
+            Some(archived)
+        } else {
+            None
+        };
+        atomic_write(&self.path, &self.backup)?;
+        Ok((self.store, archived))
+    }
+}
+
+pub(crate) fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn decode(bytes: &[u8]) -> io::Result<Store> {
+    #[derive(Deserialize)]
+    struct Version {
+        version: u32,
+    }
+    let invalid = |error| io::Error::new(io::ErrorKind::InvalidData, error);
+    let header: Version = serde_json::from_slice(bytes).map_err(invalid)?;
+    if header.version != 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!(
+                "存档版本 {} 不受支持。请使用兼容版本打开，原文件已保留。",
+                header.version
+            ),
+        ));
+    }
+    serde_json::from_slice(bytes).map_err(invalid)
+}
+
+pub fn startup() -> io::Result<Startup> {
+    startup_at(path()?)
+}
+
+fn startup_at(path: PathBuf) -> io::Result<Startup> {
+    let damaged = read_optional(&path)?;
+    if let Some(bytes) = &damaged {
+        match decode(bytes) {
+            Ok(store) => return Ok(Startup::Ready(store)),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
+            Err(error) => return Err(error),
+        }
+    }
+
+    let backup = read_optional(&path.with_extension("bak"))?;
+    if damaged.is_none() && backup.is_none() {
+        return Ok(Startup::Ready(Store {
+            version: 1,
+            members: vec![],
+            appearance: default_appearance(),
+            desktop_enabled: false,
+            desktop_position: None,
+            desktop_locked: false,
+            card_style: CardStyle::default(),
+            reminders: Default::default(),
+            dynamic_colors: false,
+            frosted_desktop: false,
+            prefer_acrylic_desktop: false,
+            live_wallpaper: false,
+            frosted_board: default_frosted_board(),
+            prefer_acrylic_board: true,
+            wallpaper_source: String::new(),
+        }));
+    }
+    let backup = backup.ok_or_else(|| {
+        io::Error::other(format!(
+            "主存档无法读取，且没有备份。原文件已保留：{}",
+            path.display()
+        ))
+    })?;
+    let store = decode(&backup).map_err(|error| {
+        io::Error::other(format!(
+            "没有可恢复的备份，原文件已保留。\n{}\n{error}",
+            path.display()
+        ))
+    })?;
+    Ok(Startup::Recover(Recovery {
+        path,
+        damaged,
+        backup,
+        store,
+    }))
+}
+
+#[cfg(test)]
+pub fn load() -> io::Result<Store> {
+    match startup()? {
+        Startup::Ready(store) => Ok(store),
+        Startup::Recover(_) => Err(io::Error::other("需要确认恢复")),
+    }
+}
+
+pub fn save(store: &Store) -> io::Result<()> {
+    save_at(&path()?, store)
+}
+
+pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
+    fs::create_dir_all(dest.parent().unwrap())?;
+    let next = serde_json::to_vec_pretty(store)?;
+    if let Some(previous) = read_optional(dest)? {
+        // Re-saving unchanged settings must not replace the last distinct backup.
+        if previous == next {
+            return Ok(());
+        }
+        decode(&previous)?;
+        atomic_write(&dest.with_extension("bak"), &previous)?;
+    }
+    atomic_write(dest, &next)
+}
+
+fn atomic_write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut temporary_name = dest.file_name().unwrap().to_os_string();
+    temporary_name.push(".tmp");
+    let tmp = dest.with_file_name(temporary_name);
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+
+    let wide = |p: &Path| {
+        p.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    if unsafe {
+        MoveFileExW(
+            wide(&tmp).as_ptr(),
+            wide(dest).as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+pub fn countdown(days: i32) -> String {
+    match days {
+        0 => "今天到期".into(),
+        d if d < 0 => format!("已到期 {} 天", -d),
+        d => format!("还剩 {d} 天"),
+    }
+}
+pub fn ratio(m: &Member, now: NaiveDate) -> Option<f32> {
+    let days = (m.end - now).num_days();
+    let start = m.start?;
+    let total = (m.end - start).num_days();
+    (total > 0 && (start..=m.end).contains(&now))
+        .then(|| (days as f32 / total as f32).clamp(0., 1.))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn recovers_only_a_verified_backup_and_preserves_original_bytes() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("members.json");
+        let backup = path.with_extension("bak");
+        let Startup::Ready(mut store) = startup_at(path.clone()).unwrap() else {
+            panic!("expected empty store")
+        };
+        store.appearance = 1;
+        save_at(&path, &store).unwrap();
+        let previous = fs::read(&path).unwrap();
+        store.appearance = 0;
+        save_at(&path, &store).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), previous);
+        save_at(&path, &store).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), previous);
+        let damaged = b"{\"version\":1,\"members\":[corrupted";
+        fs::write(&path, damaged).unwrap();
+        assert!(save_at(&path, &store).is_err());
+        assert_eq!(fs::read(&backup).unwrap(), previous);
+
+        let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
+            panic!("expected backup")
+        };
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+        fs::write(&path, b"changed while confirming").unwrap();
+        assert!(candidate.restore().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"changed while confirming");
+
+        fs::write(&path, damaged).unwrap();
+        let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
+            panic!("expected backup")
+        };
+        let (recovered, preserved) = candidate.restore().unwrap();
+        assert_eq!(recovered.appearance, 1);
+        assert_eq!(fs::read(preserved.unwrap()).unwrap(), damaged);
+        assert_eq!(fs::read(&path).unwrap(), previous);
+        assert_eq!(fs::read(&backup).unwrap(), previous);
+
+        fs::remove_file(&path).unwrap();
+        let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
+            panic!("expected backup")
+        };
+        assert!(candidate.restore().unwrap().1.is_none());
+
+        let future = br#"{"version":2,"new_shape":true}"#;
+        fs::write(&path, future).unwrap();
+        assert!(
+            matches!(startup_at(path.clone()),Err(error) if error.kind()==io::ErrorKind::Unsupported)
+        );
+        assert_eq!(fs::read(&path).unwrap(), future);
+
+        fs::write(&path, damaged).unwrap();
+        fs::write(&backup, b"invalid backup").unwrap();
+        assert!(startup_at(path.clone()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+        scratch.close().unwrap();
+    }
+
+    #[test]
+    fn edits_require_unambiguous_ids_and_available_slots() {
+        let mut store = decode(br#"{"version":1,"members":[]}"#).unwrap();
+        for id in 1..=DESKTOP_LIMIT as u64 {
+            store.members.push(Member {
+                id,
+                name: id.to_string(),
+                icon: String::new(),
+                platform: None,
+                start: None,
+                end: today(),
+                pinned: true,
+                reminded_days: vec![],
+                period: None,
+            });
+        }
+        assert!(store.check_pin(None, true).is_err());
+        assert!(store.check_pin(Some(0), true).is_ok());
+        assert!(store.check_pin(Some(0), false).is_ok());
+        assert_eq!(store.member_index(1), Ok(0));
+        assert!(store.member_index(0).is_err());
+        store.members[1].id = 1;
+        assert!(store.member_index(1).is_err());
+        store.members[1].id = u64::MAX;
+        assert!(store.next_id().is_err());
+    }
+
+    #[test]
+    fn boundaries() {
+        let d = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
+        let m = Member {
+            id: 1,
+            name: "测试".into(),
+            icon: String::new(),
+            platform: None,
+            start: d.pred_opt(),
+            end: d.succ_opt().unwrap(),
+            pinned: true,
+            reminded_days: vec![],
+            period: None,
+        };
+        let start = NaiveDate::from_ymd_opt(2028, 1, 31).unwrap();
+        let month = Period {
+            amount: 1,
+            unit: Unit::Month,
+        };
+        assert_eq!(month.end(start), Some(d));
+        assert_eq!(
+            month.end(NaiveDate::from_ymd_opt(9999, 12, 1).unwrap()),
+            None
+        );
+        assert_eq!(
+            Period {
+                amount: 2,
+                unit: Unit::Month
+            }
+            .end(start),
+            NaiveDate::from_ymd_opt(2028, 3, 31)
+        );
+        assert_eq!(
+            Period {
+                amount: 1,
+                unit: Unit::Year
+            }
+            .end(d),
+            NaiveDate::from_ymd_opt(2029, 2, 28)
+        );
+        let old: Member = serde_json::from_str(
+            r#"{"id":1,"name":"旧会员","start":null,"end":"2028-02-29","pinned":false}"#,
+        )
+        .unwrap();
+        assert!(old.period.is_none());
+        assert!(old.icon.is_empty());
+        assert!(old.reminded_days.is_empty());
+        let old_store: Store = serde_json::from_str(r#"{"version":1,"members":[]}"#).unwrap();
+        assert!(!old_store.desktop_enabled);
+        assert!(!old_store.reminders.enabled);
+        assert!(!old_store.desktop_locked);
+        assert_eq!(old_store.card_style, CardStyle::default());
+        assert!(old_store.desktop_position.is_none());
+        assert_eq!(ratio(&m, d), Some(0.5));
+        assert_eq!(ratio(&m, d - chrono::Days::new(2)), None);
+        assert_eq!(ratio(&m, m.start.unwrap()), Some(1.0));
+        assert_eq!(ratio(&m, m.end), Some(0.0));
+        assert_eq!(countdown(0), "今天到期");
+        assert_eq!(countdown(-1), "已到期 1 天");
+    }
+}

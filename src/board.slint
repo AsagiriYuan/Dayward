@@ -1,0 +1,1695 @@
+import { Button, LineEdit, CheckBox, ScrollView, Palette, ComboBox, Slider } from "std-widgets.slint";
+export struct AccentColors { surface:color, ink:color, muted:color, line:color, soft:color, selected:color, accent:color, on-accent:color }
+export global Theme {
+    in property <bool> reduce-motion;
+    in property <bool> dynamic;
+    in property <AccentColors> light-colors;
+    in property <AccentColors> dark-colors;
+    private property <AccentColors> roles: dark ? dark-colors : light-colors;
+    out property <bool> dark: Palette.foreground == #ffffff;
+    out property <color> surface: dynamic ? roles.surface : dark ? #191e1e : #f8f9f6;
+    out property <color> ink: dynamic ? roles.ink : dark ? #eff3ef : #192d29;
+    out property <color> muted: dynamic ? roles.muted : dark ? #b0bdb9 : #586864;
+    out property <color> line: dynamic ? roles.line : dark ? #384340 : #dce4df;
+    out property <color> soft: dynamic ? roles.soft : dark ? #252e2c : #edf2ee;
+    out property <color> selected: dynamic ? roles.selected : dark ? #273e37 : #deeee5;
+    out property <color> accent: dynamic ? roles.accent : dark ? #a1d8bd : #21644e;
+    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #222b23 : #ffffff;
+    out property <color> warn: dark ? #ffc88c : #904514;
+    out property <color> paper: dark ? #362e27 : #fbefdd;
+    out property <color> track: dark ? #635141 : #e7d4bb;
+    out property <color> edge: line.with-alpha(0.62);
+    out property <color> panel:dark ? soft.mix(surface,0.56) : #ffffff.mix(surface,0.80);
+    out property <color> field:dark ? surface.mix(soft,0.7) : soft.mix(surface,0.65);
+}
+
+component Action inherits Rectangle {
+    in property <length> control-height:36px;
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> selected;
+    in property <bool> disclosure;
+    in property <bool> upward;
+    in property <bool> tab;
+    in property <bool> icon-cell;
+    in property <bool> settings;
+    in property <bool> add;
+    in property <bool> field;
+    in property <bool> expanded;
+    private property <float> press: area.pressed && area.has-hover ? 1 : 0;
+    private property <float> turn: root.expanded != root.upward ? 1 : 0;
+    animate press {duration: Theme.reduce-motion ? 0ms : area.pressed ? 65ms : 130ms; easing:ease-out;}
+    animate turn {duration: Theme.reduce-motion ? 0ms : 175ms; easing:cubic-bezier(0.2,0.8,0.2,1);}
+    callback clicked();
+    height: root.control-height; min-width: root.tab ? 56px : 72px; border-radius: 18px;
+    Rectangle {
+        private property <length> inset:Theme.reduce-motion ? 0px : root.press * 1.5px;
+        x: root.icon-cell ? (parent.width - self.width)/2 : self.inset;
+        y: root.icon-cell ? 0px : self.inset * 0.65;
+        width:root.icon-cell ? self.height : parent.width - 2*self.inset;
+        height:root.icon-cell ? parent.height - 18px : parent.height - 2*self.y;
+        border-radius:root.icon-cell ? self.height*0.32 : root.field ? 10px : root.primary ? 12px : self.height/2;
+        background: root.primary ? (area.has-hover ? Theme.accent.with-alpha(0.86) : Theme.accent)
+            : root.icon-cell ? Theme.accent.with-alpha(area.pressed ? 0.19 : area.has-hover ? 0.10 : 0)
+            : root.tab ? Theme.accent.with-alpha(area.has-hover ? 0.06 : 0)
+            : root.selected || area.has-hover ? Theme.selected : root.field ? Theme.field : root.disclosure ? Theme.soft : Theme.selected.with-alpha(0);
+        animate background { duration: Theme.reduce-motion || root.primary || root.disclosure ? 0ms : 110ms; easing:ease-out; }
+        border-width:key.has-focus || (root.icon-cell && root.selected) ? 1px : 0px; border-color:Theme.accent;
+    }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: key;
+    if root.settings: Image {
+        x:10px; y:(parent.height - 18px)/2; width:18px; height:18px;
+        source:@image-url("../design/icons/dayward-settings.svg");colorize:Theme.accent;
+    }
+    if root.add: Path {
+        x:16px; y:(parent.height - 14px)/2; width:14px; height:14px;
+        stroke:root.primary ? Theme.on-accent : Theme.accent; stroke-width:1.65px;
+        commands:"M7 0V14M0 7H14";
+    }
+    Text { x:root.settings || root.add ? 21px : 0px; width:parent.width - self.x - (root.disclosure ? 20px : 0px);
+        text:root.label; color:root.primary ? Theme.on-accent : root.tab && !root.selected ? Theme.muted : Theme.accent; font-size:13px;
+        font-weight:600; horizontal-alignment:center; vertical-alignment:center; }
+    if root.disclosure: Path {
+        x:parent.width - 24px; y:(parent.height - 6px)/2;
+        width:10px; height:6px; viewbox-width:10; viewbox-height:6;
+        stroke:Theme.accent; stroke-width:1.5px; fill:transparent;
+        MoveTo { x:0.5; y:1 + 4*root.turn; }
+        LineTo { x:5; y:5 - 4*root.turn; }
+        LineTo { x:9.5; y:1 + 4*root.turn; }
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            reject
+        }
+    }
+    area := TouchArea { clicked => { key.focus(); root.clicked(); } }
+}
+
+component Tabs inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> active;
+    in property <bool> subtle;
+    callback choose(int);
+    height:36px;
+    private property <length> slot:root.width/max(1,root.labels.length);
+    background:root.subtle ? Theme.soft : transparent;
+    border-radius:18px;
+    Rectangle {
+        visible:root.active >= 0;
+        width:root.subtle ? root.slot - 6px : 44px; height:root.subtle ? 30px : 3px;
+        y:root.subtle ? 3px : parent.height + 8px; border-radius:self.height/2;
+        x:(root.slot - self.width)/2 + max(0,root.active) * root.slot;
+        background:root.subtle ? Theme.panel : Theme.accent;
+        animate x {duration:Theme.reduce-motion ? 0ms : 225ms; easing:cubic-bezier(0.23,1,0.32,1);}
+    }
+    for title[index] in root.labels: Action {
+        x:3px + index * root.slot; width:root.slot - 6px; y:root.subtle ? 3px : 0px;
+        control-height:root.subtle ? 30px : 36px; tab:true; selected:root.active == index;
+        label:title; clicked=>{root.choose(index);}
+    }
+}
+
+// Keep the children at their natural size. Only the viewport changes during a fold.
+component Fold inherits Rectangle {
+    in property <bool> expanded;
+    in property <length> extent;
+    private property <float> phase: root.expanded ? 1 : 0;
+    out property <float> progress: Theme.reduce-motion ? (root.expanded ? 1 : 0) : root.phase;
+    animate phase { duration: Theme.reduce-motion ? 0ms : root.expanded ? 235ms : 175ms;
+        easing:cubic-bezier(0.22,0.83,0.26,1); }
+    height:root.extent * root.progress;
+    clip:true;
+    Rectangle {
+        visible:root.progress > 0;
+        height:root.extent; y:(root.progress - 1)*6px;
+        opacity:min(1,root.progress * 1.6);
+        @children
+    }
+}
+
+component Meter inherits Rectangle {
+    in property <float> fraction;
+    in property <float> reveal;
+    in property <bool> warm;
+    private property <length> filled: self.width * clamp(root.fraction, 0, 1) * root.reveal;
+
+    height: 6px;
+    border-radius: self.height / 2;
+    clip: true;
+    background: root.warm ? Theme.track : Theme.accent.mix(Theme.surface,Theme.dark ? 0.24 : 0.15);
+    Rectangle {
+        x: 0px; y: 0px;
+        width: root.filled;
+        height: parent.height;
+        visible: self.width > 0px;
+        border-radius: min(self.width, self.height) / 2;
+        background: root.warm ? (Theme.dark ? #f2b16d : #c27437) : Theme.accent;
+    }
+}
+export struct DateParts { year:int, month:int, day:int }
+
+component WheelColumn inherits Rectangle {
+    in property <string> unit;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> value;
+    callback picked(int);
+
+    private property <int> steps: 0;
+    private property <float> animated-steps: root.steps;
+    private property <float> position: Theme.reduce-motion ? root.value : root.value - root.steps + root.animated-steps;
+    private property <int> anchor-number: floor(root.position);
+    animate animated-steps { duration: Theme.reduce-motion ? 0ms : 190ms; easing: cubic-bezier(0.22, 0.78, 0.24, 1); }
+    function step(delta: int) {
+        let next = min(root.maximum, max(root.minimum, root.value + delta));
+        if next != root.value {
+            root.steps += max(-2, min(2, next - root.value));
+            root.picked(next);
+        }
+    }
+
+    width: 94px;
+    height: 88px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: keys.has-focus ? Theme.accent : Theme.line;
+    background: touch.has-hover ? Theme.selected : Theme.soft;
+    accessible-role: spinbox;
+    accessible-label: root.unit;
+    accessible-value: "" + root.value;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    forward-focus: keys;
+
+    Rectangle {
+        x: 5px; width: parent.width - 10px; y: 30px; height: 28px;
+        border-radius: 6px; background: Theme.selected;
+    }
+    Rectangle {
+        x: 5px; y: 6px; width: parent.width - 28px; height: 76px; clip: true;
+        for offset in [-2,-1,0,1,2,3]: Text {
+            property <int> number: root.anchor-number + offset;
+            visible: self.number >= root.minimum && self.number <= root.maximum;
+            text: "" + self.number;
+            width: parent.width;
+            height: 24px;
+            y: 26px + (self.number - root.position) * 24px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: abs(self.number - root.position) < 0.5 ? Theme.accent : Theme.muted;
+            font-size: 16px;
+            font-weight: 600;
+        }
+    }
+    Text {
+        x: parent.width - 26px; width: 20px; y: 31px; height: 26px;
+        text: root.unit; color: Theme.accent; font-size: 12px; vertical-alignment: center;
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.step(-1); return accept; }
+            if event.text == Key.DownArrow { root.step(1); return accept; }
+            if event.text == Key.PageUp { root.step(-10); return accept; }
+            if event.text == Key.PageDown { root.step(10); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            keys.focus();
+            if self.mouse-y < 30px { root.step(-1); }
+            if self.mouse-y > 58px { root.step(1); }
+        }
+        scroll-event(event) => {
+            if event.delta-y == 0px { return reject; }
+            root.step(event.delta-y > 0px ? -1 : 1);
+            accept
+        }
+    }
+}
+
+component DateWheel inherits HorizontalLayout {
+    in property <DateParts> date;
+    pure callback month-length(int, int) -> int;
+    callback picked(DateParts);
+    spacing: 8px;
+    alignment: LayoutAlignment.start;
+    WheelColumn {
+        unit: "年"; minimum: 1900; maximum: 9999; value: root.date.year;
+        picked(year) => { root.picked({ year: year, month: root.date.month,
+            day: min(root.date.day, root.month-length(year, root.date.month)) }); }
+    }
+    WheelColumn {
+        unit: "月"; minimum: 1; maximum: 12; value: root.date.month;
+        picked(month) => { root.picked({ year: root.date.year, month: month,
+            day: min(root.date.day, root.month-length(root.date.year, month)) }); }
+    }
+    WheelColumn {
+        unit: "日"; minimum: 1; maximum: root.month-length(root.date.year, root.date.month);
+        value: root.date.day;
+        picked(day) => { root.picked({ year: root.date.year, month: root.date.month, day: day }); }
+    }
+}
+component DateField inherits VerticalLayout {
+    in property <string> label;
+    in property <DateParts> date;
+    in property <bool> expanded;
+    callback toggle();
+    callback picked(DateParts);
+    pure callback month-length(int,int) -> int;
+    spacing: 0px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.label; vertical-alignment: center; color: Theme.ink; }
+        Action {
+            width: 184px; control-height:34px; field:true; disclosure:true; expanded:root.expanded; selected:root.expanded;
+            label: root.date.year + " 年 " + root.date.month + " 月 " + root.date.day + " 日";
+            clicked => { root.toggle(); }
+        }
+    }
+    Fold {
+        expanded:root.expanded; extent:94px;
+        DateWheel {
+            padding-top:6px; alignment: LayoutAlignment.end;
+            date: root.date;
+            picked(date) => { root.picked(date); }
+            month-length(y,m) => { root.month-length(y,m) }
+        }
+    }
+}
+
+export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }
+export struct ImportRow { label:string, badge:MemberIcon, date:string, pinned:bool, note:string }
+export struct Row { source:int, pinned:bool, label:string, badge:MemberIcon, date:string, calendar:string, remaining:string, fraction:float, percent:int, progress-note:string, days:int, soon:bool, expired:bool }
+
+component MemberMark inherits Rectangle {
+    in property <MemberIcon> badge;
+    in property <length> side:32px;
+    width:root.side; min-height:root.side;
+    private property <color> tone:root.badge.key == "" ? Theme.accent : root.badge.tint;
+    private property <bool> custom:root.badge.payload!="";
+    private property <color> ink:Theme.dark ? root.tone.mix(#ffffff,0.46) : root.tone.mix(#111827,0.91);
+    Rectangle {
+        width:root.side; height:root.side; y:(parent.height - self.height) / 2;
+        border-radius:root.side * 0.29;
+        background:root.custom ? Theme.soft : Theme.dark ? root.tone.mix(#202328,0.24) : root.tone.mix(#ffffff,0.10);
+        if root.custom: Image {
+            width:parent.width; height:parent.height; source:root.badge.art; image-fit:contain;
+        }
+        if !root.custom && root.badge.key != "": Image {
+            width:root.side - 2 * round(root.side / 1px * 0.20) * 1px; height:self.width;
+            x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
+            image-fit:contain; source:root.badge.art; colorize:root.ink;
+        }
+        if root.badge.key == "": Text {
+            text:root.badge.title; color:root.ink; font-size:root.side * 0.52; font-weight:650;
+            horizontal-alignment:center; vertical-alignment:center;
+        }
+    }
+}
+component PlatformPicker inherits Rectangle {
+    in property <[MemberIcon]> options;
+    in property <MemberIcon> badge;
+    in property <int> active;
+    callback picked(int);
+    private property <int> cursor;
+    private property <bool> opened;
+    private property <MemberIcon> current:root.options[root.active];
+    height:36px; border-radius:9px;
+    background:hit.has-hover ? Theme.selected : Theme.field;
+    border-width:1px; border-color:keys.has-focus || root.opened ? Theme.accent : Theme.edge;
+    accessible-role:combobox;
+    accessible-label:"平台预设";
+    accessible-value:root.current.preset;
+    accessible-expandable:true; accessible-expanded:root.opened;
+    accessible-action-expand=>{root.open();}
+    forward-focus:keys;
+    function open() {
+        root.cursor=root.active;
+        menu.show();
+    }
+    function choose(index:int) {
+        menu.close();
+        keys.focus();
+        root.picked(index);
+    }
+    HorizontalLayout {
+        padding-left:10px; padding-right:30px; spacing:9px;
+        if root.badge.key!="" || root.badge.title!="会": MemberMark {side:24px; badge:root.badge;}
+        Text {text:root.active>0 ? root.current.title : root.current.preset; color:Theme.ink; vertical-alignment:center; overflow:elide;}
+    }
+    Path {
+        x:parent.width - 24px; y:(parent.height - 6px)/2;
+        width:10px; height:6px; viewbox-width:10; viewbox-height:6;
+        stroke:Theme.muted; stroke-width:1.5px; fill:transparent;
+        MoveTo {x:0.5;y:1;} LineTo {x:5;y:5;} LineTo {x:9.5;y:1;}
+    }
+    keys:=FocusScope {
+        key-pressed(e)=>{
+            if e.text==Key.Return || e.text==" " || e.text==Key.DownArrow || e.text==Key.UpArrow {
+                root.open(); return accept;
+            }
+            reject
+        }
+    }
+    hit:=TouchArea {clicked=>{keys.focus();root.open();}}
+    menu:=PopupWindow {
+        x:0px; y:root.height + 3px;
+        width:max(260px,root.width); height:236px;
+        close-policy:close-on-click-outside;
+        forward-focus:menu-keys;
+        menu-keys:=FocusScope {
+            focus-changed-event=>{root.opened=self.has-focus;}
+            key-pressed(e)=>{
+                if e.text==Key.Escape {menu.close();keys.focus();return accept;}
+                if e.text==Key.Return || e.text==" " {root.choose(root.cursor);return accept;}
+                if e.text==Key.DownArrow || e.text==Key.UpArrow || e.text==Key.Home || e.text==Key.End {
+                    root.cursor=clamp(e.text==Key.Home ? 0 : e.text==Key.End ? root.options.length - 1 :
+                        root.cursor + (e.text==Key.DownArrow ? 1 : -1),0,root.options.length - 1);
+                    list.content-y=clamp(list.content-y,-root.cursor*38px,(5 - root.cursor)*38px);
+                    return accept;
+                }
+                reject
+            }
+            Rectangle {
+                background:Theme.surface; border-width:1px; border-color:Theme.line; border-radius:10px;
+                list:=ScrollView {
+                    x:4px;y:4px; width:parent.width - 8px; height:parent.height - 8px;
+                    content-y:-max(0,root.active - 5)*38px;
+                    VerticalLayout {
+                        padding-right:9px;
+                        for option[i] in root.options: Rectangle {
+                            height:38px; border-radius:7px;
+                            background:i==root.cursor ? Theme.selected : touch.has-hover ? Theme.soft : transparent;
+                            accessible-role:button; accessible-label:option.preset;
+                            accessible-action-default=>{root.choose(i);}
+                            HorizontalLayout {
+                                padding-left:9px; padding-right:12px; spacing:10px;
+                                if i>0: MemberMark {side:26px; badge:option;}
+                                if i==0: Text {width:26px; text:"＋"; color:Theme.accent;
+                                    font-size:17px; horizontal-alignment:center; vertical-alignment:center;}
+                                Text { text:option.preset; color:Theme.ink; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
+                                if option.key=="custom": Text { text:"自定义"; color:Theme.muted; font-size:11px; vertical-alignment:center;}
+                                if i==root.active: Path {
+                                    width:14px; height:12px; cross-axis-self-alignment:center;
+                                    stroke:Theme.accent; stroke-width:1.7px; fill:transparent;
+                                    MoveTo {x:1;y:6;} LineTo {x:5;y:10;} LineTo {x:13;y:2;}
+                                }
+                            }
+                            touch:=TouchArea {clicked=>{root.choose(i);}}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export struct WallpaperView { x:float, y:float, width:float, height:float }
+// The main-window sample and the desktop window use the same card metrics.
+export global Deck {
+    in-out property <int> size-index: 1;
+    in-out property <bool> compact;
+    in-out property <float> transparency;
+    out property <length> card-width: size-index == 0 ? 224px : size-index == 2 ? 304px : 258px;
+    out property <length> row-height: compact ? (size-index == 0 ? 68px : size-index == 2 ? 82px : 74px)
+                                            : (size-index == 0 ? 104px : size-index == 2 ? 132px : 116px);
+    out property <length> inset: size-index == 0 ? 14px : size-index == 2 ? 21px : 18px;
+    pure callback readable-ink(color, color, int) -> color;
+}
+
+component CardFace inherits Rectangle {
+    in property <Row> item;
+    in property <bool> force-solid;
+    private property <color> base: root.item.soon ? Theme.paper : Theme.surface;
+    private property <int> fade: root.force-solid ? 0 : round(Deck.transparency);
+    private property <color> ink: Deck.readable-ink(root.base, Theme.ink, root.fade);
+    private property <color> detail: Deck.readable-ink(root.base, Theme.muted, root.fade);
+    private property <color> headline: Deck.readable-ink(root.base, root.item.soon ? Theme.warn : Theme.accent, root.fade);
+    private property <length> label-size: Deck.size-index == 2 ? 15px : 13px;
+    private property <length> number-size: Deck.size-index == 0 ? 21px : Deck.size-index == 2 ? 29px : 24px;
+    height: Deck.row-height;
+    background: root.base.with-alpha(1 - root.fade / 100);
+    VerticalLayout {
+        padding-left: Deck.inset; padding-right: Deck.inset;
+        padding-top: Deck.compact ? 8px : 11px;
+        padding-bottom: Deck.compact ? 8px : 11px;
+        spacing: Deck.compact ? 3px : 4px;
+        if !Deck.compact: HorizontalLayout {
+            spacing:7px;
+            MemberMark {badge:root.item.badge; side:Deck.size-index == 2 ? 24px : 20px;}
+            Text {
+                text:root.item.label; color:root.ink; font-weight:650; font-size:root.label-size;
+                vertical-alignment:center; overflow:elide;
+            }
+        }
+        HorizontalLayout {
+            spacing:6px;
+            if Deck.compact: MemberMark {badge:root.item.badge; side:18px;}
+            if Deck.compact: Text {
+                text:root.item.label; color:root.ink; font-weight:650; font-size:root.label-size;
+                overflow:elide; vertical-alignment:center; horizontal-stretch:1;
+            }
+            Text {
+                text:root.item.remaining; color:root.headline; font-weight:650;
+                font-size:Deck.compact ? root.label-size + 2px : root.number-size;
+                horizontal-alignment:Deck.compact ? right : left;
+                vertical-alignment:center; horizontal-stretch:Deck.compact ? 0 : 1;
+            }
+        }
+        HorizontalLayout {
+            spacing:4px;
+            Text {
+                text:root.item.date+" 到期"; font-size:Deck.size-index == 2 ? 13px : 12px;
+                color:root.detail; vertical-alignment:center;
+            }
+            if root.item.fraction>=0: Text {
+                text:root.item.percent + "%"; font-size:12px; color:root.detail;
+                horizontal-alignment:right; vertical-alignment:center;
+            }
+        }
+        if root.item.fraction>=0: Meter {
+            height:Deck.compact ? 3px : 4px; fraction:root.item.fraction; reveal:1; warm:root.item.soon;
+        }
+    }
+}
+
+component StylePreview inherits Rectangle {
+    in property <Row> item;
+    border-radius:16px; clip:true;
+    background: Theme.dark ? #2c3e40 : #dae8e3;
+    private property <length> landscape-width:max(self.width, self.height * 720 / 166);
+    Rectangle {
+        x:parent.width * 0.17; y:25px; width:44px; height:44px; border-radius:22px;
+        background:Theme.dark ? #dfba90 : #ffedc7;
+    }
+    Path {
+        width:root.landscape-width; height:self.width * 166 / 720;
+        x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
+        viewbox-width:720; viewbox-height:166;
+        commands:"M 0 92 Q 84 52 213 88 T 462 90 Q 610 22 720 50 L 720 166 L 0 166 Z";
+        fill:Theme.dark ? #425b57 : #acc7b9;
+    }
+    Path {
+        width:root.landscape-width; height:self.width * 166 / 720;
+        x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
+        viewbox-width:720; viewbox-height:166;
+        commands:"M 0 120 Q 139 89 265 127 T 535 117 Q 660 75 720 89 L 720 166 L 0 166 Z";
+        fill:Theme.dark ? #223934 : #799b8c;
+    }
+    CardFace {
+        item:root.item; width:Deck.card-width;
+        x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
+        border-radius:18px; border-width:1px; border-color:Theme.line;
+    }
+}
+
+component MaterialSelector inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <int> material;
+    callback selected();
+    height:36px; spacing:12px;
+    Text { text:root.label; vertical-alignment:center; color:Theme.ink; }
+    ComboBox {
+        width:156px; model:["纯色","Windows Acrylic","壁纸磨砂"];
+        current-index <=> root.material;
+        selected => { root.selected(); }
+    }
+}
+
+// A quiet horizon behind the nearest membership. Its aspect ratio stays fixed.
+component Daybreak inherits Rectangle {
+    in property <bool> warm;
+    in property <bool> hovered;
+    in property <float> reveal:1;
+    height:self.width*0.35;
+    private property <float> raised:root.hovered ? 1 : 0;
+    animate raised {duration:Theme.reduce-motion ? 0ms : 240ms;easing:cubic-bezier(0.23,1,0.32,1);}
+    private property <color> sky:root.warm ? (Theme.dark ? #ffae64 : #f18a47) : (Theme.dark ? #ffc178 : #efa052);
+    Rectangle {
+        width:parent.width*0.114;height:self.width;
+        x:parent.width*0.53 - self.width/2;
+        y:parent.height*0.45 - self.height/2 + (Theme.reduce-motion ? 0px : 6px*(1 - root.reveal) - 3px*root.raised);
+        border-radius:self.width/2;
+        background:@linear-gradient(180deg,root.sky,root.sky.with-alpha(0.38));
+    }
+    Image {
+        width:parent.width; height:parent.height;
+        source:@image-url("../design/icons/dayward-hills.svg");
+        colorize:root.warm ? (Theme.dark ? #ffbc82 : #ae632f) : Theme.accent;
+    }
+}
+
+component NoMembers inherits Rectangle {
+    in property <int> filter;
+    in property <bool> empty;
+    in property <float> reveal;
+    in property <bool> compact;
+    height:compact ? 154px : 246px;
+    VerticalLayout {
+        alignment:LayoutAlignment.center;spacing:6px;
+        HorizontalLayout {
+            alignment:LayoutAlignment.center;
+            Daybreak {width:root.compact ? 196px : 270px; reveal:root.reveal;}
+        }
+        Text {text:root.empty ? "还没有会员" : root.filter==1 ? "近期没有会员到期" : "没有已到期的会员";
+            color:Theme.ink; font-size:17px; font-weight:600; horizontal-alignment:center;}
+        if root.empty: Text {text:"点「添加会员」，记下第一个到期日。"; color:Theme.muted;
+            font-size:13px;horizontal-alignment:center;}
+    }
+}
+
+component MemberTile inherits Rectangle {
+    in property <Row> item;
+    in property <bool> restore-focus;
+    changed restore-focus => { if root.restore-focus { enter.focus(); } }
+    in property <float> previous;
+    private property <float> ratio:root.arriving ? item.fraction + (root.previous - item.fraction) * root.rest : item.fraction;
+    in property <bool> featured;
+    in property <float> reveal;
+    in property <float> rest;
+    in property <int> arrival;
+    in property <int> departure;
+    callback open();
+    private property <bool> arriving: item.source == root.arrival;
+    // Slots between the old and new positions move in the opposite direction.
+    private property <length> shift: root.arriving ? (root.departure > root.arrival ? 14px : -12px)
+        : root.departure >= 0 && item.source >= root.departure && (root.arrival < 0 || item.source < root.arrival) ? 10px
+        : root.arrival >= 0 && item.source > root.arrival && (root.departure < 0 || item.source <= root.departure) ? -10px : 0px;
+    clip:true;
+    height: featured ? 134px : 65px;
+    border-radius:featured ? 18px : 12px;
+    private property <bool> hot:hit.has-hover || enter.has-focus;
+    private property <color> tone:item.soon ? Theme.warn : Theme.accent;
+    private property <color> base:featured ? (item.soon ? Theme.paper : Theme.selected.mix(Theme.surface,0.75)) : Theme.panel;
+    private property <float> over:hot ? 1 : 0;
+    animate over {duration:Theme.reduce-motion ? 0ms : 145ms; easing:ease-out;}
+    private property <float> tint:root.arriving ? root.rest*0.14 : 0;
+    private property <bool> wide:root.width >= 552px;
+    private property <length> inset:root.wide ? 21px : 15px;
+    private property <string> due:(item.calendar=="" ? item.date : item.calendar) + " 到期";
+    background:featured ? root.tone.mix(root.base,root.tint + root.over*0.045)
+        : Theme.accent.with-alpha(root.tint + root.over*0.065);
+    border-width:enter.has-focus ? 1px : 0px; border-color:root.tone;
+    accessible-role:button; accessible-label:item.label + " " + item.remaining + " " + root.due;
+    accessible-action-default => { root.open(); }
+    private property <bool> scenic:featured && root.wide && item.days>0 && item.days<1000;
+    if root.scenic: Daybreak {
+        width:min(285px, parent.width*0.35);
+        x:parent.width*0.573 - self.width/2;
+        y:(parent.height - self.height)/2 - (item.fraction>=0 ? 11px : 0px);
+        warm:item.soon; hovered:root.hot; reveal:root.reveal;
+    }
+    Rectangle {
+        y:root.shift * root.rest + (hit.pressed && !Theme.reduce-motion ? 1px : 0px);
+        height:parent.height;
+        if featured: VerticalLayout {
+            padding-left:root.inset; padding-right:root.inset + 4px;
+            padding-top:13px; padding-bottom:14px; spacing:7px;
+            HorizontalLayout {
+                spacing:13px;
+                MemberMark {badge:item.badge; side:root.wide ? 50px : 44px;}
+                VerticalLayout {
+                    alignment:LayoutAlignment.center; spacing:3px;
+                    max-width:root.scenic ? root.width*0.39 - 84px : root.width*0.49;
+                    Text {text:item.soon ? "即将到期" : "最近到期"; color:root.tone; font-size:12px;font-weight:600;}
+                    Text {text:item.label; font-size:root.wide ? 21px : 18px; font-weight:650; color:Theme.ink;overflow:elide;}
+                    Text {text:root.due; font-size:12px; color:Theme.muted; overflow:elide;}
+                }
+                Rectangle {horizontal-stretch:1;}
+                if item.days>0: HorizontalLayout {
+                    spacing:6px; alignment:LayoutAlignment.end;
+                    Text {text:"还剩";color:root.tone; font-size:13px; vertical-alignment:center;}
+                    Text {text:item.days; font-size:item.days>9999 ? 24px : item.days>99 ? 34px : root.wide ? 48px : 40px;
+                        font-weight:600; color:root.tone; vertical-alignment:center;}
+                    Text {text:"天"; font-size:17px; font-weight:550; color:root.tone; vertical-alignment:center;}
+                }
+                if item.days<=0: Text {text:item.remaining; color:root.tone; font-weight:600; font-size:22px; vertical-alignment:center;}
+            }
+            if item.fraction>=0 || item.progress-note!="": HorizontalLayout {
+                height:18px; spacing:12px;
+                if item.fraction>=0: VerticalLayout {
+                    alignment:LayoutAlignment.center;
+                    Meter {height:5px; fraction:root.ratio;reveal:root.reveal;warm:item.soon;}
+                }
+                Text {text:item.progress-note;color:root.tone;font-size:12px;vertical-alignment:center;}
+            }
+        }
+        if !featured: HorizontalLayout {
+            padding-left:root.inset; padding-right:root.inset + 4px; spacing:root.wide ? 14px : 10px;
+            MemberMark {badge:item.badge; side:36px;}
+            VerticalLayout {
+                horizontal-stretch:1;alignment:LayoutAlignment.center;spacing:4px;
+                Text {text:item.label;font-size:15px;font-weight:600;color:Theme.ink;overflow:elide;}
+                Text {text:root.due;font-size:12px;color:Theme.muted;overflow:elide;}
+            }
+            if item.fraction>=0: HorizontalLayout {
+                spacing:8px;
+                VerticalLayout {width:root.wide ? min(root.width*0.18,156px) : 64px;alignment:LayoutAlignment.center;
+                    Meter {height:4px;fraction:root.ratio;reveal:root.reveal;warm:item.soon;}
+                }
+                Text {text:item.percent + "%";width:37px;horizontal-alignment:right;font-size:12px;color:Theme.muted;vertical-alignment:center;}
+            }
+            if root.wide && item.fraction<0 && item.progress-note!="": Text {
+                text:item.progress-note; color:Theme.muted;font-size:12px;vertical-alignment:center;
+            }
+            VerticalLayout {
+                alignment:LayoutAlignment.center;spacing:4px; min-width:root.wide ? 110px : 90px;
+                Text {text:item.remaining; horizontal-alignment:right; font-size:16px; font-weight:550;
+                    color:item.soon ? Theme.warn : item.expired ? Theme.muted : Theme.ink;}
+                if !root.wide && item.fraction<0 && item.progress-note!="": Text {
+                    text:item.progress-note; font-size:11px; color:Theme.muted; horizontal-alignment:right;
+                }
+            }
+        }
+    }
+    if !featured: Rectangle {
+        height:1px; x:root.inset + (root.wide ? 50px : 46px); width:parent.width - self.x - root.inset;
+        y:parent.height - 1px; background:Theme.edge;
+    }
+    Path {
+        opacity:root.over;
+        x:parent.width - 15px + root.over*2px; y:(parent.height - self.height)/2;
+        width:5px; height:10px; stroke:Theme.muted; stroke-width:1.5px;
+        commands:"M0 0L5 5L0 10";
+    }
+    enter:=FocusScope {
+        key-pressed(e) => { if e.text==Key.Return || e.text==" " {root.open();return accept;} reject }
+    }
+    hit:=TouchArea {clicked=>{root.open();}}
+}
+
+component PinRow inherits Rectangle {
+    in property <Row> item;
+    in property <bool> available;
+    callback toggle();
+    height:48px; border-radius:12px;
+    accessible-role:checkbox; accessible-label:item.label + " " + item.remaining;
+    accessible-enabled:root.available; accessible-checked:item.pinned; accessible-checkable:true;
+    accessible-action-default => { if root.available {root.toggle();} }
+    forward-focus:keys;
+    background:item.pinned ? Theme.selected.mix(Theme.surface,0.72) : hit.has-hover && root.available ? Theme.soft : transparent;
+    animate background {duration:Theme.reduce-motion ? 0ms : 155ms; easing:ease-out;}
+    border-color:Theme.accent; border-width:keys.has-focus ? 1px : 0px;
+    HorizontalLayout {
+        padding-left:12px; padding-right:16px; spacing:12px;
+        MemberMark { badge:item.badge; side:30px; }
+        Text {text:item.label; font-size:14px; font-weight:550; overflow:elide; horizontal-stretch:1;
+            color:root.available ? Theme.ink : Theme.muted; vertical-alignment:center;}
+        Text {text:item.remaining; font-size:13px; color:item.soon ? Theme.warn : Theme.muted; vertical-alignment:center;}
+        VerticalLayout {
+            width:18px; alignment:LayoutAlignment.center;
+            Rectangle {
+                height:18px; border-radius:6px; background:item.pinned ? Theme.accent : transparent;
+                border-width:1px; border-color:item.pinned ? Theme.accent : root.available ? Theme.muted : Theme.line;
+                if item.pinned: Path {
+                    x:4px; y:5px; width:10px; height:8px;
+                    commands:"M0 4L4 8L10 0"; stroke:Theme.on-accent; stroke-width:2px;
+                }
+            }
+        }
+    }
+    keys:=FocusScope {
+        enabled:root.available;
+        key-pressed(e) => {if e.text==Key.Return || e.text==" " {root.toggle();return accept;} reject}
+    }
+    hit:=TouchArea {enabled:root.available; clicked=>{root.toggle();}}
+}
+
+export component Board inherits Window {
+ in property <int> scheme;
+ private property <ColorScheme> palette-scheme: root.scheme == 0 ? ColorScheme.light : root.scheme == 1 ? ColorScheme.dark : ColorScheme.unknown;
+ in-out property <int> appearance;
+ in property <bool> started;
+ private property <float> meter-reveal: root.started ? 1 : 0;
+ animate meter-reveal { duration: Theme.reduce-motion ? 0ms : 520ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+ in-out property <bool> desktop-view;
+ in-out property <bool> style-view;
+ in property <Row> preview-row;
+ callback preview-transparency(int);
+ callback save-style(bool);
+ callback reset-style();
+ changed desktop-view => { if !root.desktop-view { root.style-view=false; } }
+ in-out property <bool> settings-view;
+ in-out property <bool> reminder-view;
+ in-out property <bool> backup-view;
+ in-out property <bool> importing;
+ in-out property <bool> replace-all;
+ in-out property <bool> restore-settings;
+ in property <bool> has-preferences;
+ in property <string> backup-name;
+ in property <int> add-count;
+ in property <[ImportRow]> import-rows;
+ callback backup-file(bool);
+ callback apply-import();
+ callback cancel-import();
+ changed backup-view => { if !root.backup-view && root.importing { root.cancel-import(); } }
+ in-out property <bool> login-enabled;
+ in-out property <bool> quiet-login;
+ in property <string> login-status;
+ in property <bool> login-blocked;
+ callback read-login();
+ callback save-login();
+ callback startup-apps();
+ changed settings-view => {
+     if root.settings-view { root.read-login(); } else { root.reminder-view=false; root.backup-view=false; }
+ }
+ in-out property <bool> reminders-enabled;
+ in-out property <bool> remind-one;
+ in-out property <bool> remind-three;
+ in-out property <bool> remind-seven;
+ in-out property <int> quiet-hours;
+ in property <string> reminder-summary;
+ in property <string> reminder-status;
+ callback save-reminders();
+ callback check-reminders();
+ callback test-notification();
+ in-out property <bool> dynamic-colors;
+ in-out property <int> desktop-material;
+ out property <bool> frosted-desktop: root.desktop-material == 2;
+ in property <bool> desktop-acrylic-active;
+ in-out property <bool> live-wallpaper;
+ in property <string> live-wallpaper-status;
+ callback refresh-live-wallpaper();
+ in-out property <int> board-material;
+ out property <bool> frosted-board: root.board-material > 0;
+ out property <bool> prefer-acrylic-board: root.board-material == 1;
+ in property <bool> board-acrylic-active;
+ private property <bool> wallpaper-glass: (root.frosted-board && !root.board-acrylic-active) || root.frosted-desktop;
+ in-out property <string> wallpaper-source;
+ in property <string> wallpaper-label;
+ in property <image> board-frost-image;
+ in property <image> board-live-image;
+ in property <WallpaperView> board-live-view;
+ in-out property <int> board-frost-request;
+ pure callback readable-tint(color,color,color,color) -> color;
+ callback choose-wallpaper();
+ callback reset-wallpaper();
+ callback open-data-folder();
+ in-out property <bool> show-expired;
+ in property <int> expired-count;
+ in property <[Row]> expired-rows;
+ in property <int> arrival:-1;
+ in property <int> departure:-1;
+ in property <float> previous-ratio;
+ in-out property <int> focus-source:-1;
+ // Slint scrolls focused children into view. Wait for the new viewport to have a size.
+ private property <int> focus-target:-1;
+ changed editing => {root.focus-target=-1;}
+ Timer {
+     interval:16ms;
+     running:!root.editing && root.section==0 && root.focus-source>=0;
+     triggered=>{root.focus-target=root.focus-source; root.focus-source=-1;}
+ }
+ in-out property <string> receipt;
+ Timer {
+     interval:2500ms; running:root.receipt!="";
+     triggered=>{root.receipt="";}
+ }
+ in property <bool> saved;
+ private property <float> settled: root.saved ? 1 : 0;
+ animate settled { duration:Theme.reduce-motion || !root.saved ? 0ms : 360ms; easing:cubic-bezier(0.18,0.74,0.25,1); }
+ out property <float> rest: Theme.reduce-motion ? 0 : max(0,(root.saved ? 1.0 : 0.0) - root.settled);
+ in property <[Row]> all-rows;
+ in property <int> desktop-limit;
+ in property <int> desktop-count;
+ in-out property <bool> desktop-visible;
+ in-out property <bool> desktop-locked;
+ callback lock-desktop(bool);
+ callback reset-position();
+ callback sync-tray() -> bool;
+ callback desktop-select(int, bool);
+ callback appearance-changed();
+ init => { Palette.color-scheme = root.palette-scheme; }
+ changed palette-scheme => { Palette.color-scheme = root.palette-scheme; }
+ icon: @image-url("../design/icons/dayward-app-64.png");
+ title:"循日｜Dayward"; preferred-width:780px; preferred-height:570px;min-width:490px;min-height:355px;
+ // Change ink and surface together. Only a low-contrast tint settles afterwards.
+ private property <float> shade:Theme.dark ? 1 : 0;
+ animate shade {duration:Theme.reduce-motion ? 0ms : 210ms; easing:ease-out;}
+ private property <color> surface-tone:Theme.reduce-motion ? Theme.surface :
+     Theme.accent.mix(Theme.surface,0.09 * abs((Theme.dark ? 1 : 0) - root.shade));
+ private property <color> content-tint: root.readable-tint(root.surface-tone, Theme.ink, Theme.muted, Theme.accent);
+ background: root.board-acrylic-active ? transparent : root.surface-tone;
+ in property <[Row]> rows; in-out property <bool> editing;
+ private property <bool> tight-form:root.editing && !root.choosing-icon && !root.renewing && root.height<510px;
+ in-out property <string> member-name; in-out property <DateParts> end; in-out property <DateParts> start;
+ in-out property <string> icon-key;
+ in-out property <bool> choosing-icon;
+ in-out property <bool> customizing;
+ in-out property <MemberIcon> custom-icon;
+ in-out property <MemberIcon> platform-draft;
+ in-out property <string> platform-name;
+ callback choose-image();
+ callback apply-platform();
+ in-out property <string> filled-name;
+ in-out property <bool> from-preset;
+ in property <[MemberIcon]> saved-icons;
+ pure callback with-draft([MemberIcon],MemberIcon) -> [MemberIcon];
+ pure callback presets([MemberIcon]) -> [MemberIcon];
+ pure callback preset-index([MemberIcon],MemberIcon) -> int;
+ pure callback auto-icon(string,[MemberIcon]) -> MemberIcon;
+ out property <[MemberIcon]> icon-options:root.editing ? root.with-draft(root.saved-icons,root.custom-icon) : root.saved-icons;
+ out property <[MemberIcon]> platform-options:root.presets(root.icon-options);
+ out property <int> active-preset:root.preset-index(root.platform-options,root.draft-icon);
+ callback choose-preset(int);
+ choose-preset(index) => {
+     if index>=0 && index<root.platform-options.length {
+         let platform=root.platform-options[index];
+         root.from-preset=index>0;
+         root.icon-key=platform.key;
+         if platform.key=="custom" { root.custom-icon=platform; }
+         if index>0 || root.member-name==root.filled-name {
+             root.member-name=index==0 ? "" : platform.preset;
+             root.filled-name=root.member-name;
+         }
+         root.message="";
+     }
+ }
+ callback pick-icon(MemberIcon);
+ pick-icon(option) => {
+     root.from-preset=false;
+     if option.preset!="" && (root.member-name=="" || (!root.existing && root.member-name==root.filled-name)
+         || (root.customizing && root.icon-key=="custom" && root.member-name==root.custom-icon.title)) {
+         root.member-name=option.preset;
+         root.filled-name=option.preset;
+     }
+     if option.key=="custom" { root.custom-icon=option; }
+     root.icon-key=option.key;
+     root.message="";
+     root.customizing=false;
+     root.choosing-icon=false;
+ }
+ function back-from-icons() {
+     if root.customizing { root.customizing=false; }
+     else { root.choosing-icon=false; }
+     root.message="";
+ }
+ private property <bool> short-picker:root.height < 565px;
+ private property <int> icon-columns:root.short-picker ? 6 : 5;
+ private property <length> tile-height:root.short-picker ? 52px : 60px;
+ pure callback resolve-icon(string,string) -> MemberIcon;
+ out property <MemberIcon> draft-icon:root.icon-key=="custom" ? root.custom-icon :
+     !root.existing && root.icon-key=="" ? root.auto-icon(root.member-name,root.platform-options) : root.resolve-icon(root.member-name,root.icon-key);
+ in-out property <bool> has-start;
+ in-out property <int> open-date;
+ in-out property <bool> more-options;
+ pure callback period-preview(DateParts,string,int) -> string;
+ callback begin-renewal();
+ in-out property <bool> renewing;
+ in property <DateParts> renew-base;
+ in property <string> renew-old;
+ in property <string> renew-hint;
+ in-out property <int> renew-preset;
+ in-out property <string> custom-amount;
+ in-out property <int> custom-unit;
+ out property <string> renew-amount: root.renew-preset == 3 ? root.custom-amount : root.renew-preset == 1 ? "3" : "1";
+ out property <int> renew-unit: root.renew-preset == 3 ? root.custom-unit : root.renew-preset == 2 ? 2 : 1;
+ out property <string> renew-preview: root.period-preview(root.renew-base, root.renew-amount, root.renew-unit);
+ pure callback month-length(int, int) -> int;
+ in-out property <bool> pinned; in-out property <bool> existing; in-out property <bool> confirming;
+ in-out property <string> message;
+ in-out property <int> filter;
+ in-out property <int> date-mode;
+ in-out property <int> period-unit;
+ in-out property <string> period-amount;
+ callback filter-changed();
+ callback create(); callback edit(int);callback commit();callback erase();callback desktop();
+ // Independent axes let a second navigation reverse a transition without a queue.
+ private property <int> section:root.settings-view ? 2 : root.desktop-view ? 1 : 0;
+ changed section => {root.receipt="";root.focus-source=-1;}
+ changed open-date => {if root.open-date!=0 {root.more-options=false;root.confirming=false;}}
+ changed more-options => {if root.more-options {root.open-date=0;}}
+ private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
+     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view ? 1 : 0)
+     : root.desktop-view ? (root.style-view ? 1 : 0) : 0;
+ private property <float> section-slide:root.section;
+ private property <float> depth-slide:root.depth;
+ animate section-slide {duration:Theme.reduce-motion ? 0ms : 215ms; easing:cubic-bezier(0.23,1,0.32,1);}
+ animate depth-slide {duration:Theme.reduce-motion ? 0ms : 230ms; easing:cubic-bezier(0.22,0.86,0.25,1);}
+ out property <float> travel:Theme.reduce-motion ? 0 : clamp(root.section - root.section-slide,-1,1);
+ out property <float> lift:Theme.reduce-motion ? 0 : clamp(root.depth - root.depth-slide,-1.5,1.5);
+ if root.frosted-board && !root.board-acrylic-active: Rectangle {
+     clip:true;
+     Image { source:root.board-frost-image; width:parent.width; height:parent.height; image-fit:cover; }
+     if root.board-live-view.width > 0: Image {
+         source:root.board-live-image; image-fit:fill;
+         x:parent.width * root.board-live-view.x;
+         y:parent.height * root.board-live-view.y;
+         width:parent.width * root.board-live-view.width;
+         height:parent.height * root.board-live-view.height;
+     }
+     Rectangle { background:root.content-tint; }
+ }
+ VerticalLayout {
+   spacing: 0;
+   Rectangle {
+     height: 58px;
+     background: root.board-acrylic-active ? root.content-tint : transparent;
+     HorizontalLayout {
+       padding-left: 18px; padding-right: 18px; spacing: 6px;
+       VerticalLayout {
+           width:24px; alignment:LayoutAlignment.center;
+           Image { width:24px; height:24px; source:24px == 24phx ? @image-url("../design/icons/dayward-app-24.png") : root.icon; }
+       }
+       HorizontalLayout {
+           width:124px; spacing:6px;
+           Text {text:"循日"; font-size:17px; font-weight:700; color:Theme.ink; vertical-alignment:center;}
+           Text {text:"Dayward"; font-size:14px; font-weight:550; color:Theme.muted; vertical-alignment:center;horizontal-stretch:1;}
+       }
+       VerticalLayout { width:188px; alignment:LayoutAlignment.center;
+           Tabs {labels:["会员看板","桌面组件"]; active:root.settings-view ? -1 : root.section;
+               choose(index)=>{ root.editing=false; root.desktop-view=index==1; root.settings-view=false; root.message=""; }
+           }
+       }
+       Rectangle {horizontal-stretch:1;}
+       VerticalLayout {width:80px; alignment:LayoutAlignment.center;
+           Action { label:"设置"; settings:true; selected:root.settings-view; clicked=>{
+               root.editing=false; root.desktop-view=false; root.settings-view=true; root.message="";
+           }}
+       }
+     }
+   }
+   Rectangle {height:1px; background:Theme.edge;}
+   FocusScope {
+   vertical-stretch:1;
+   key-pressed(e) => {
+       if e.text != Key.Escape { return reject; }
+       if root.editing {
+           if root.choosing-icon { root.back-from-icons(); }
+           else if root.renewing { root.renewing=false; }
+           else if root.confirming { root.confirming=false; }
+           else if root.open-date != 0 { root.open-date=0; }
+           else if root.more-options { root.more-options=false; }
+           else { root.editing=false; }
+           root.message="";
+       } else if root.importing { root.cancel-import(); }
+       else if root.settings-view && (root.backup-view || root.reminder-view) { root.backup-view=false; root.reminder-view=false; }
+       else if root.style-view { root.style-view=false; }
+       else if root.settings-view || root.desktop-view { root.settings-view=false; root.desktop-view=false; }
+       else if root.filter==0 && root.show-expired { root.show-expired=false; }
+       else { return reject; }
+       accept
+   }
+   Rectangle {
+   x:root.travel * (root.width < 600px ? 9px : 16px); y:root.lift * 9px;
+   width:parent.width; height:parent.height;
+   opacity:1 - 0.20 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
+   VerticalLayout {
+   padding-left:24px; padding-right:24px;
+   padding-top:root.tight-form ? 8px : 24px; padding-bottom:root.tight-form ? 8px : 24px;
+   spacing:root.tight-form ? 6px : 12px;
+   if !root.editing: HorizontalLayout {
+       spacing:8px;
+       Text {
+           private property <bool> brief:root.section==0 && root.width<608px && root.receipt!="";
+           text:root.settings-view ? "设置" : root.desktop-view ? "桌面组件" : self.brief ? root.receipt : "我的会员";
+           font-size:self.brief ? 14px : 24px;font-weight:650;color:self.brief ? Theme.accent : Theme.ink;
+           vertical-alignment:center;overflow:elide;horizontal-stretch:1;
+       }
+       if root.section==0 && root.receipt!="" && root.width>=608px: Text {
+           text:root.receipt; color:Theme.accent; font-size:12px;
+           preferred-width:root.width >= 665px ? 120px : 54px; overflow:elide;
+           horizontal-alignment:right; vertical-alignment:center;
+       }
+       if !root.desktop-view && !root.settings-view: Tabs {
+           width:root.width >= 608px ? 246px : 204px; subtle:true; labels:["全部","即将到期","已到期"]; active:root.filter;
+           choose(index)=>{if root.filter!=index {root.filter=index;root.filter-changed();}}
+       }
+       if !root.desktop-view && !root.settings-view: Action { width:108px;primary:true;add:true;label:"添加会员";clicked=>{root.create();} }
+       if root.desktop-view: Action { width:88px;label:"显示内容";selected:!root.style-view;
+           clicked=>{root.style-view=false;root.message="";} }
+       if root.desktop-view: Action { width:88px;label:"卡片样式";selected:root.style-view;
+           clicked=>{root.style-view=true;root.message="";} }
+       if root.settings-view: Action { width:78px;label:"通用";selected:!root.reminder-view && !root.backup-view;
+           clicked=>{root.reminder-view=false;root.backup-view=false;root.message="";root.read-login();} }
+       if root.settings-view: Action { width:96px;label:"到期提醒";selected:root.reminder-view;
+           clicked=>{root.reminder-view=true;root.backup-view=false;root.message="";} }
+       if root.settings-view: Action { width:108px;label:"备份与恢复";selected:root.backup-view;
+           clicked=>{root.reminder-view=false;root.backup-view=true;root.message="";} }
+   }
+   if !root.editing && root.desktop-view && root.style-view: ScrollView {
+       vertical-stretch:1;
+       VerticalLayout {
+           alignment:LayoutAlignment.start; spacing:root.height < 490px ? 8px : 12px; padding-right:8px;
+           StylePreview { item:root.preview-row; height:root.height < 490px ? 148px : 166px; }
+           HorizontalLayout {
+               height:36px; spacing:4px;
+               Text { text:"卡片尺寸"; color:Theme.ink; vertical-alignment:center; }
+               for label[i] in ["小","标准","大"]: Action {
+                   width:74px; label:label; selected:Deck.size-index == i;
+                   clicked => { Deck.size-index = i; root.save-style(false); }
+               }
+           }
+           HorizontalLayout {
+               height:36px; spacing:16px;
+               Text { text:"背景透明度"; color:Theme.ink; vertical-alignment:center; }
+               Slider {
+                   minimum:0; maximum:30; step:1; value <=> Deck.transparency;
+                   accessible-label:"背景透明度";
+                   changed(value) => { root.preview-transparency(round(value)); }
+                   released(value) => { Deck.transparency=round(value); root.save-style(true); }
+               }
+               Text { width:40px; text:round(Deck.transparency) + "%"; color:Theme.ink;
+                   horizontal-alignment:right; vertical-alignment:center; }
+           }
+           Rectangle { height:1px; background:Theme.line; }
+           HorizontalLayout {
+               height:36px; spacing:12px;
+               CheckBox { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
+               Text { text:Deck.compact ? "名称与倒计时并排" : "突出剩余天数"; color:Theme.muted;
+                   vertical-alignment:center; font-size:12px; horizontal-stretch:1; }
+               Action { width:108px; label:"恢复默认样式"; clicked=>{ root.reset-style(); } }
+           }
+       }
+   }
+   if !root.editing && root.desktop-view && !root.style-view: VerticalLayout {
+       spacing:8px; vertical-stretch:1;
+       HorizontalLayout {
+           height:36px;
+           Text { text: "已选 " + root.desktop-count + " / " + root.desktop-limit; color:Theme.muted; vertical-alignment:center; }
+           if root.desktop-count > 0: Action {width:112px;primary:!root.desktop-visible;
+               label:root.desktop-visible ? "隐藏桌面卡" : "显示桌面卡";clicked=>{root.desktop();}
+           }
+       }
+       if root.all-rows.length==0: Text {text:"添加会员后可选入桌面。";color:Theme.muted;}
+       if root.all-rows.length>0: ScrollView {
+           vertical-stretch:1;
+           VerticalLayout {
+               padding-right:14px;
+               alignment:LayoutAlignment.start;spacing:4px;
+               for item in root.all-rows: PinRow {
+                   item:item;
+                   available:item.pinned || root.desktop-count < root.desktop-limit;
+                   toggle => {root.desktop-select(item.source,!item.pinned);}
+               }
+           }
+       }
+       Rectangle { height:1px; background:Theme.line; }
+       HorizontalLayout {
+           height:36px; spacing:12px;
+           CheckBox {
+               text:"锁定位置"; checked <=> root.desktop-locked;
+               toggled => { root.lock-desktop(self.checked); }
+           }
+           Text {
+               text:root.desktop-locked ? "轻点桌面卡打开看板" : "拖动桌面卡，靠近边缘自动吸附";
+               color:Theme.muted; font-size:12px; vertical-alignment:center;
+               wrap:word-wrap; horizontal-stretch:1;
+           }
+           Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
+       }
+   }
+   if !root.editing && !root.desktop-view && !root.settings-view: ScrollView {
+     vertical-stretch:1;
+     VerticalLayout {
+       alignment:LayoutAlignment.start;spacing:4px; padding-right:12px;
+       if root.rows.length==0 && (root.filter!=0 || root.expired-count==0): NoMembers {
+           empty:root.all-rows.length==0; filter:root.filter; compact:root.height<480px; reveal:root.meter-reveal;
+       }
+       for row[i] in root.rows: MemberTile {
+           item:row; featured:i==0 && !row.expired;
+           arrival:root.arrival; departure:root.departure; rest:root.rest;
+           restore-focus:row.source == root.focus-target; previous:root.previous-ratio;
+           reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
+           open=>{root.edit(row.source);}
+       }
+       if root.filter==0 && root.expired-count>0: VerticalLayout {
+           spacing:0px;
+           HorizontalLayout {
+               alignment:LayoutAlignment.start;
+               Action { width:132px; disclosure:true; expanded:root.show-expired;
+                   label:"已到期  ·  " + root.expired-count;
+                   clicked=>{root.show-expired=!root.show-expired;}
+               }
+           }
+           archive := Fold {
+               expanded:root.show-expired; extent:root.expired-count * 69px;
+               if archive.progress > 0: VerticalLayout {
+                   spacing:4px; padding-top:4px;
+                   for record in root.expired-rows: MemberTile {
+                       item:record; reveal:1; arrival:root.arrival; departure:root.departure; rest:root.rest;
+                       restore-focus:record.source == root.focus-target;
+                       open=>{root.edit(record.source);}
+                   }
+               }
+           }
+       }
+     }
+   }
+   if root.settings-view && root.reminder-view: ScrollView {
+       vertical-stretch:1;
+       VerticalLayout {
+           padding-right:8px; spacing:14px; alignment:LayoutAlignment.start;
+           Rectangle {
+               height:94px; border-radius:16px; background:Theme.selected;
+               VerticalLayout {
+                   padding-left:18px; padding-right:16px; alignment:LayoutAlignment.center; spacing:6px;
+                   HorizontalLayout {
+                       height:36px; spacing:8px;
+                       CheckBox { text:"启用到期提醒"; checked <=> root.reminders-enabled;
+                           toggled=>{root.save-reminders();} }
+                       Rectangle {horizontal-stretch:1;}
+                       if root.reminders-enabled: Action { width:96px;label:"测试通知";
+                           clicked=>{root.test-notification();} }
+                   }
+                   Text { text:root.reminder-summary; color:Theme.ink; font-size:13px; overflow:elide; }
+               }
+           }
+           if root.reminders-enabled: VerticalLayout {
+               spacing:10px;
+               HorizontalLayout {
+                   height:36px; spacing:20px;
+                   Text { text:"提前提醒"; color:Theme.ink; vertical-alignment:center; }
+                   CheckBox { text:"1 天"; checked <=> root.remind-one; toggled=>{root.save-reminders();} }
+                   CheckBox { text:"3 天"; checked <=> root.remind-three; toggled=>{root.save-reminders();} }
+                   CheckBox { text:"7 天"; checked <=> root.remind-seven; toggled=>{root.save-reminders();} }
+               }
+               Rectangle {height:1px; background:Theme.line;}
+               HorizontalLayout {
+                   height:36px; spacing:12px;
+                   Text { text:"夜间免打扰"; color:Theme.ink; vertical-alignment:center; }
+                   ComboBox { width:186px; model:["22:00 至次日 08:00","23:00 至次日 09:00","关闭"];
+                       current-index <=> root.quiet-hours; selected=>{root.save-reminders();} }
+               }
+               if root.reminder-status != "": Text {text:root.reminder-status; wrap:word-wrap; color:Theme.accent;}
+           }
+           Text { text:root.reminders-enabled ? "关闭窗口后，循日会在托盘继续提醒。退出循日后停止提醒。" : "开启后，循日会通过 Windows 通知提醒你，关闭窗口后仍会留在托盘。";
+               color:Theme.muted; font-size:12px; wrap:word-wrap; }
+       }
+   }
+   if root.settings-view && root.backup-view && !root.importing: ScrollView {
+       vertical-stretch:1;
+       VerticalLayout {
+           alignment:LayoutAlignment.start; spacing:16px; padding-right:8px;
+           Rectangle {
+               height:100px; border-radius:16px; background:Theme.selected;
+               VerticalLayout {
+                   padding-left:18px; padding-right:16px; alignment:LayoutAlignment.center; spacing:6px;
+                   HorizontalLayout {
+                       height:36px;
+                       Text { text:"本机 · " + root.all-rows.length + " 项会员"; color:Theme.ink; font-size:16px; font-weight:650; vertical-alignment:center; }
+                       Action { width:108px; label:"导出备份"; primary:true; clicked=>{root.backup-file(true);} }
+                   }
+                   Text { text:"会员和偏好将保存为明文 JSON 文件，请妥善保管。"; color:Theme.muted; }
+               }
+           }
+           HorizontalLayout {
+               spacing:10px;
+               VerticalLayout {
+                   spacing:4px;
+                   Text { text:"从备份恢复"; color:Theme.ink; font-size:15px; font-weight:650; }
+                   Text { text:"选择 JSON 或 BAK 文件，预览后再确认。"; color:Theme.muted; wrap:word-wrap; }
+               }
+               Action { width:108px; label:"选择备份"; clicked=>{root.backup-file(false);} }
+           }
+           Rectangle { height:1px; background:Theme.line; }
+           HorizontalLayout {
+               spacing:10px;
+               VerticalLayout {
+                   spacing:4px;
+                   Text { text:"本地存档"; color:Theme.ink; font-size:15px; font-weight:650; }
+                   Text { text:"恢复前的副本保存在 backups 文件夹。"; color:Theme.muted; wrap:word-wrap; }
+               }
+               Action { width:108px; label:"打开存档目录"; clicked=>{root.open-data-folder();} }
+           }
+       }
+   }
+   if root.settings-view && root.backup-view && root.importing: VerticalLayout {
+       vertical-stretch:1; spacing:8px;
+       HorizontalLayout {
+           height:36px; spacing:6px;
+           Text { text:root.backup-name; color:Theme.ink; font-weight:650; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
+           Action { width:88px; label:"仅补充"; selected:!root.replace-all; clicked=>{root.replace-all=false;root.restore-settings=false;} }
+           Action { width:96px; label:"全部替换"; selected:root.replace-all; clicked=>{root.replace-all=true;} }
+       }
+       Text {
+           text:root.replace-all ? "将用备份中的 " + root.import-rows.length + " 项覆盖本机全部 " + root.all-rows.length + " 项会员。"
+               : "新增 " + root.add-count + " 项，跳过 " + (root.import-rows.length - root.add-count) + " 项同名且到期日相同的会员。";
+           color:root.replace-all ? Theme.warn : Theme.muted; wrap:word-wrap;
+       }
+       if root.replace-all && root.has-preferences: CheckBox {
+           text:"同时恢复主题、卡片样式和提醒设置"; checked <=> root.restore-settings;
+       }
+       ScrollView {
+           vertical-stretch:1;
+           VerticalLayout {
+               alignment:LayoutAlignment.start; spacing:2px; padding-right:8px;
+               for item in root.import-rows: HorizontalLayout {
+                   height:44px; spacing:10px;
+                   MemberMark { side:28px; badge:item.badge; }
+                   Text { text:item.label; vertical-alignment:center; color:Theme.ink; overflow:elide; horizontal-stretch:1; }
+                   Text { text:item.date; vertical-alignment:center; color:Theme.muted; }
+                   Text { text:root.replace-all ? (item.pinned ? "桌面卡" : "恢复") : item.note;
+                       width:108px; horizontal-alignment:right; vertical-alignment:center; color:Theme.accent; }
+               }
+           }
+       }
+       Rectangle { height:1px; background:Theme.line; }
+       HorizontalLayout {
+           height:36px; spacing:8px;
+           Text { text:"确认前不会更改本机数据"; color:Theme.muted; vertical-alignment:center; horizontal-stretch:1; overflow:elide; }
+           Action { width:76px; label:"取消"; clicked=>{root.cancel-import();} }
+           if root.replace-all || root.add-count>0: Action {
+               width:108px; primary:true; label:root.replace-all ? "确认替换" : "确认导入"; clicked=>{root.apply-import();}
+           }
+       }
+   }
+   if root.settings-view && !root.reminder-view && !root.backup-view: ScrollView {
+       vertical-stretch:1;
+       VerticalLayout {
+           padding-right:12px; spacing:8px; alignment:LayoutAlignment.start;
+           HorizontalLayout {
+               height:36px;
+               Text {text:"启动";color:Theme.ink;font-weight:650;font-size:15px;vertical-alignment:center;}
+               Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
+           }
+           HorizontalLayout {
+               alignment:LayoutAlignment.start; spacing:28px;
+               CheckBox { text:"登录 Windows 时启动循日"; checked <=> root.login-enabled;
+                   enabled:!root.login-blocked; toggled=>{root.save-login();} }
+               CheckBox { text:"静默启动"; checked <=> root.quiet-login;
+                   enabled:root.login-enabled && !root.login-blocked; toggled=>{root.save-login();} }
+           }
+           Text { text:root.login-status != "" ? root.login-status
+                   : root.quiet-login ? "登录后只在托盘运行，恢复已开启的桌面卡和提醒。"
+                   : root.login-enabled ? "登录后打开会员看板，恢复已开启的桌面卡和提醒。"
+                   : "仅影响当前 Windows 用户，手动打开循日时始终显示看板。";
+               color:root.login-status == "" ? Theme.muted : Theme.warn; font-size:12px; wrap:word-wrap; }
+           Rectangle { height:1px; background:Theme.line; }
+           Text { text:"外观"; color:Theme.ink; font-weight:650; font-size:15px; }
+           HorizontalLayout {
+               height:36px; spacing:12px;
+               Text { text:"软件主题"; vertical-alignment:center; color:Theme.ink; }
+               ComboBox { width:142px; model:["浅色","深色","跟随系统","跟随时间"];
+                   current-index <=> root.appearance; selected=>{root.appearance-changed();} }
+           }
+           HorizontalLayout {
+               alignment:LayoutAlignment.start; spacing:12px;
+               CheckBox { text:"Material 3 动态配色"; checked <=> root.dynamic-colors; toggled=>{root.appearance-changed();} }
+               Text { text:"使用 Windows 强调色"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
+           }
+
+           Rectangle { height:1px; background:Theme.line; }
+           Text { text:"磨砂与壁纸"; color:Theme.ink; font-weight:650; font-size:15px; }
+           MaterialSelector {
+               label:"主界面背景"; material <=> root.board-material;
+               selected => { root.appearance-changed(); }
+           }
+           if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active: Text {
+               text:"系统 Acrylic 暂不可用，当前使用壁纸磨砂";
+               color:Theme.muted; font-size:12px; wrap:word-wrap;
+           }
+           if root.wallpaper-glass: CheckBox {
+               text:"实时跟随 Wallpaper Engine 壁纸";
+               checked <=> root.live-wallpaper;
+               toggled => { root.appearance-changed(); }
+           }
+           if root.wallpaper-glass && root.live-wallpaper: Text {
+               text:root.live-wallpaper-status; color:Theme.muted; font-size:12px; wrap:word-wrap;
+           }
+           if root.wallpaper-glass: HorizontalLayout {
+               height:34px; spacing:6px;
+               Text { text:root.wallpaper-label; overflow:elide; vertical-alignment:center; color:Theme.muted; }
+               if root.wallpaper-source != "": Action { width:104px; label:"用系统壁纸"; clicked=>{root.reset-wallpaper();} }
+               Action { width:108px; label:"选择壁纸截图"; clicked=>{root.choose-wallpaper();} }
+           }
+
+           Rectangle { height:1px; background:Theme.line; }
+           Text { text:"桌面组件"; color:Theme.ink; font-weight:650; font-size:15px; }
+           HorizontalLayout {
+               height:36px; spacing:12px;
+               Text { text:root.desktop-count == 0 ? "还没有选择要显示的会员" : "已选 " + root.desktop-count + " 张卡片";
+                   color:Theme.muted; vertical-alignment:center; }
+               Action { width:120px; label:"管理桌面卡"; clicked=>{
+                   root.settings-view=false; root.desktop-view=true; root.message="";
+               }}
+           }
+
+           MaterialSelector {
+               label:"桌面卡背景"; material <=> root.desktop-material;
+               selected => { root.appearance-changed(); }
+           }
+           if root.desktop-visible && root.desktop-material == 1 && !root.desktop-acrylic-active: Text {
+               text:"系统 Acrylic 暂不可用，桌面卡当前使用纯色";
+               color:Theme.muted; font-size:12px; wrap:word-wrap;
+           }
+       }
+   }
+ if root.editing && root.renewing: ScrollView {
+     vertical-stretch: 1;
+     VerticalLayout {
+         alignment:LayoutAlignment.start; padding-right:12px; padding-bottom:12px;
+         Rectangle {
+             border-radius:14px; border-width:1px; border-color:Theme.line; background:root.surface-tone;
+             VerticalLayout {
+                 padding:root.height < 510px ? 14px : 18px;
+                 spacing:root.height < 510px ? 10px : 16px;
+                 HorizontalLayout {
+                     height:36px; spacing:9px;
+                     Text { text:"快捷续费"; color:Theme.ink; font-size:24px; font-weight:650; vertical-alignment:center; horizontal-stretch:1; }
+                     MemberMark {badge:root.draft-icon; side:26px;}
+                     Text { text:root.member-name; color:Theme.muted; font-size:14px; overflow:elide;
+                         horizontal-alignment:left; vertical-alignment:center; horizontal-stretch:0; }
+                 }
+                 Rectangle {
+                     height:root.height < 510px ? 80px : 100px;
+                     border-radius:14px; background:Theme.selected;
+                     HorizontalLayout {
+                         padding:16px; spacing:8px;
+                         VerticalLayout {
+                             alignment:LayoutAlignment.center; spacing:6px;
+                             Text { text:"原到期日"; color:Theme.ink; font-size:12px; }
+                             Text { text:root.renew-old; color:Theme.ink; font-size:root.width < 600px ? 17px : 21px; font-weight:550; }
+                         }
+                         Text { text:"→"; width:32px; font-size:22px; color:Theme.accent;
+                             horizontal-alignment:center; vertical-alignment:center; }
+                         VerticalLayout {
+                             alignment:LayoutAlignment.center; spacing:6px;
+                             Text { text:"新到期日"; color:Theme.ink; font-size:12px; horizontal-alignment:right; }
+                             Text { text:root.renew-preview; color:Theme.accent; font-weight:700;
+                                 font-size:root.width < 600px ? 20px : 26px; horizontal-alignment:right; }
+                         }
+                     }
+                 }
+                 HorizontalLayout {
+                     height:36px; spacing:6px;
+                     for choice[i] in ["1 个月","3 个月","1 年","自定义"]: Action {
+                         label:choice; selected:root.renew-preset == i;
+                         clicked=>{ root.renew-preset=i; root.message=""; }
+                     }
+                 }
+                 if root.renew-preset == 3: HorizontalLayout {
+                     height:34px; spacing:10px;
+                     Text { text:"续费时长"; color:Theme.ink; vertical-alignment:center; }
+                     LineEdit { placeholder-text:"正整数"; text <=> root.custom-amount; edited=>{root.message="";} }
+                     ComboBox { width:90px; model:["天","月","年"]; current-index <=> root.custom-unit;
+                         selected=>{root.message="";} }
+                 }
+                 Text { text:root.renew-hint; color:Theme.muted; wrap:word-wrap; font-size:13px; }
+             }
+         }
+     }
+ }
+ if root.editing && root.choosing-icon && root.customizing: ScrollView {
+     vertical-stretch:1;
+     VerticalLayout {
+         alignment:LayoutAlignment.start; padding-right:12px;
+         Rectangle {
+             border-radius:14px; background:root.surface-tone; border-width:1px; border-color:Theme.line;
+             VerticalLayout {
+                 padding:root.short-picker ? 14px : 22px; spacing:16px;
+                 Text {text:"自定义平台";font-size:20px;font-weight:650;color:Theme.ink;}
+                 HorizontalLayout {
+                     spacing:18px;
+                     MemberMark {side:64px; badge:root.platform-draft.payload!="" ? root.platform-draft : root.resolve-icon(root.platform-name,"");}
+                     VerticalLayout {
+                         spacing:6px;
+                         Text {text:"平台名称"; color:Theme.ink; font-weight:600;}
+                         LineEdit {text <=> root.platform-name; placeholder-text:"例如，云端书房"; accepted=>{root.apply-platform();}}
+                     }
+                 }
+                 HorizontalLayout {
+                     spacing:14px;
+                     Action {width:112px; selected:true; label:root.platform-draft.payload=="" ? "选择图片" : "更换图片";
+                         clicked=>{root.choose-image();}}
+                     Text {text:"PNG、JPG、WebP、BMP 或 ICO，最大 8 MB"; color:Theme.muted; font-size:12px;
+                         wrap:word-wrap; vertical-alignment:center;horizontal-stretch:1;}
+                 }
+                 Text {text:"图片会随会员保存在本机，之后可在图标库中复用。"; color:Theme.muted; font-size:12px;wrap:word-wrap;}
+             }
+         }
+     }
+ }
+ if root.editing && root.choosing-icon && !root.customizing: ScrollView {
+     vertical-stretch:1;
+     VerticalLayout {
+         alignment:LayoutAlignment.start; padding-right:12px;
+         Rectangle {
+             border-radius:14px; background:root.surface-tone; border-width:1px; border-color:Theme.line;
+             VerticalLayout {
+                 padding:root.short-picker ? 8px : 16px; spacing:root.short-picker ? 4px : 5px;
+                 HorizontalLayout {
+                     height:36px; spacing:8px;
+                     Text {text:"会员图标";font-size:20px;font-weight:650;color:Theme.ink;vertical-alignment:center;}
+                     Action {width:110px; label:root.icon-key=="custom" ? "编辑平台" : "＋ 自定义";
+                         selected:true; clicked=>{
+                             root.platform-name=root.icon-key=="custom" ? root.custom-icon.title : root.member-name;
+                             root.platform-draft=root.icon-key=="custom" ? root.custom-icon : root.resolve-icon("","");
+                             root.customizing=true;root.message="";
+                         }
+                     }
+                     Action { width:100px; label:"自动匹配";selected:root.icon-key == "";
+                         clicked=>{root.icon-key=""; root.choosing-icon=false;} }
+                 }
+                 for line in ceil(root.icon-options.length / root.icon-columns): HorizontalLayout {
+                     spacing:4px; height:root.tile-height;
+                     for column in root.icon-columns: Action {
+                         property <int> idx:line * root.icon-columns + column;
+                         min-width:62px;
+                         visible:self.idx < root.icon-options.length;
+                         property <MemberIcon> option:self.idx < root.icon-options.length ? root.icon-options[self.idx] : root.resolve-icon("","");
+                         control-height:root.tile-height; icon-cell:true;
+                         selected:root.draft-icon.key == self.option.key && (self.option.key!="custom" ||
+                             (root.draft-icon.title==self.option.title && root.draft-icon.payload==self.option.payload));
+                         accessible-label:(self.selected ? "已选 " : "选择 ") + self.option.title;
+                         clicked=>{root.pick-icon(self.option);}
+                         MemberMark {side:root.short-picker ? 26px : 32px; height:self.side; x:round((parent.width - self.width)/2px)*1px;
+                             y:root.short-picker ? 4px : 5px; badge:parent.option; }
+                         Text { y:parent.height - 17px; height:16px; width:parent.width; text:parent.option.title;
+                             color:parent.selected ? Theme.accent : Theme.ink; font-weight:parent.selected ? 650 : 400;
+                             horizontal-alignment:center; vertical-alignment:center; font-size:root.short-picker ? 11px : 12px; overflow:elide; }
+                     }
+                 }
+             }
+         }
+     }
+ }
+ if root.editing && !root.renewing && !root.choosing-icon: ScrollView {
+     vertical-stretch: 1;
+     changed content-height => {
+         if root.open-date!=0 && self.content-height>self.visible-height {
+             self.content-y=min(0px,self.visible-height - self.content-height);
+         }
+     }
+     VerticalLayout {
+         alignment: LayoutAlignment.start;
+         padding-right:12px; padding-bottom:root.tight-form ? 0px : 4px;
+         Rectangle {
+             border-radius:18px;
+             border-width:1px;
+             border-color:Theme.edge;
+             background:Theme.panel;
+             VerticalLayout {
+                 padding-left:root.tight-form ? 12px : 16px; padding-right:root.tight-form ? 12px : 16px;
+                 padding-top:root.tight-form ? 8px : 16px; padding-bottom:root.tight-form ? 8px : 16px;
+                 spacing:root.tight-form ? 5px : 10px;
+                 HorizontalLayout {
+                     height:root.tight-form ? 32px : 36px;
+                     Text {
+                         text:root.existing ? "会员资料" : "添加会员";
+                         color:Theme.ink; font-size:24px; font-weight:650; vertical-alignment:center;
+                     }
+                     if root.existing: Action { width:102px; control-height:root.tight-form ? 32px : 36px;
+                         label:"快捷续费"; selected:true;field:true;
+                         clicked=>{root.begin-renewal();} }
+                 }
+                 HorizontalLayout {
+                     spacing:10px;
+                     if !root.existing: VerticalLayout {
+                         width:clamp(root.width*0.28,144px,210px); spacing:root.tight-form ? 3px : 6px;
+                         Text {text:"平台";color:Theme.ink;font-weight:600;}
+                         PlatformPicker {
+                             options:root.platform-options; active:root.active-preset; badge:root.draft-icon;
+                             picked(index)=>{root.choose-preset(index);}
+                         }
+                     }
+                     VerticalLayout {
+                     spacing:root.tight-form ? 3px : 6px;
+                     Text { text: "会员名称"; color: Theme.ink; font-weight: 600; }
+                     HorizontalLayout {
+                         height:36px; spacing:8px;
+                         if root.existing: Action {
+                             width:78px; field:true; accessible-label:"选择会员图标，当前" + (root.icon-key == "" ? "自动匹配" : root.draft-icon.title);
+                             MemberMark {badge:root.draft-icon;side:28px; x:8px; height:28px; y:4px;}
+                             Text {x:39px;width:27px;text:"图标";color:Theme.accent;font-size:12px;
+                                 horizontal-alignment:center;vertical-alignment:center;}
+                             clicked=>{root.choosing-icon=true;root.confirming=false;root.message="";}
+                         }
+                         Rectangle {
+                             horizontal-stretch:1; border-radius:9px; clip:true;
+                             background:Theme.field;
+                         name-input:=LineEdit { text <=> root.member-name; placeholder-text: "输入会员名称";
+                             x:-2px; y:-2px; width:parent.width + 4px; height:parent.height + 4px;
+                             edited(name)=>{
+                                 root.filled-name="";
+                                 if !root.existing && (name=="" || root.from-preset) {
+                                     let matched=root.auto-icon(name,root.platform-options);
+                                     if name=="" || root.preset-index(root.platform-options,matched)>0 {
+                                         root.icon-key="";
+                                         root.from-preset=false;
+                                     }
+                                 }
+                             }
+                         }
+                             Rectangle {border-radius:9px;border-width:1px;border-color:name-input.has-focus ? Theme.accent : Theme.line;}
+                         }
+                         if !root.existing: Action {
+                             width:78px; selected:true; field:true; label:"图标库";
+                             clicked=>{root.choosing-icon=true;root.confirming=false;root.message="";}
+                         }
+                     }
+                     }
+                 }
+                 Rectangle { height: 1px; background: Theme.edge; }
+                 VerticalLayout {
+                     spacing:root.tight-form ? 5px : 8px;
+                     HorizontalLayout {
+                         spacing: 12px;
+                         Text { text: "会员有效期"; color: Theme.ink; font-size:14px; font-weight: 650; vertical-alignment: center; }
+                         Tabs {
+                             width:216px;subtle:true; labels:["指定到期日","按周期计算"];active:root.date-mode;
+                             choose(mode) => { if root.date-mode!=mode {root.date-mode=mode;root.open-date=0;root.confirming=false;} }
+                         }
+                     }
+                     if root.date-mode == 1 || root.has-start: DateField {
+                         label: "开通日"; date: root.start; expanded: root.open-date == 1;
+                         toggle => { root.open-date = self.expanded ? 0 : 1; }
+                         picked(date) => { root.start = date; }
+                         month-length(y,m) => { root.month-length(y,m) }
+                     }
+                     if root.date-mode == 0: DateField {
+                         label: "到期日"; date: root.end; expanded: root.open-date == 2;
+                         toggle => { root.open-date = self.expanded ? 0 : 2; }
+                         picked(date) => { root.end = date; }
+                         month-length(y,m) => { root.month-length(y,m) }
+                     }
+                     if root.date-mode == 0 && !root.has-start: HorizontalLayout {
+                         Text { text: "开通日（选填）"; vertical-alignment: center; color: Theme.ink; }
+                         Action {
+                             width:184px; control-height:34px; field:true; label:"＋  添加开通日";
+                             clicked => { root.has-start = true; root.open-date = 1; }
+                         }
+                     }
+                     if root.date-mode == 1: HorizontalLayout {
+                         spacing: 8px;
+                         Text { text: "会员周期"; vertical-alignment: center; color: Theme.ink; }
+                         LineEdit { placeholder-text: "周期数"; text <=> root.period-amount; }
+                         ComboBox { width: 85px; model:["天","月","年"]; current-index <=> root.period-unit; }
+                     }
+                     if root.date-mode == 1: Text {
+                         text: "预计到期  " + root.period-preview(root.start, root.period-amount, root.period-unit);
+                         color: Theme.accent; font-size: 13px;
+                     }
+                 }
+             }
+         }
+     }
+ }
+ if !root.editing && root.message != "": Text { text: root.message; color: Theme.warn; wrap: word-wrap; }
+ if root.editing: Rectangle {
+     border-radius:14px;
+     background:root.message!="" ? Theme.paper : root.board-acrylic-active || root.frosted-board || (root.more-options && !root.renewing && !root.choosing-icon) ? Theme.panel : transparent;
+     animate background {duration:Theme.reduce-motion ? 0ms : 165ms; easing:ease-out;}
+     VerticalLayout {
+         padding:root.tight-form ? 4px : 8px; spacing:root.message!="" ? 6px : 0px;
+         if root.message != "": Text { text:root.message; color:Theme.warn; wrap:word-wrap; }
+         if !root.choosing-icon && !root.renewing: Fold {
+             expanded:root.more-options; extent:44px;
+             HorizontalLayout {
+                 height:36px; padding-left:10px; spacing:6px;
+                 CheckBox { text:"设为桌面卡"; checked <=> root.pinned; }
+                 Rectangle {horizontal-stretch:1;}
+                 if root.date-mode==0 && root.has-start: Action {
+                     width:104px; label:"清除开通日";
+                     clicked=>{root.has-start=false;root.open-date=0;root.confirming=false;}
+                 }
+                 if root.existing: Action {
+                     width:116px; selected:root.confirming;
+                     label:root.confirming ? "确认删除会员" : "删除会员";
+                     clicked=>{if root.confirming {root.erase();} else {root.confirming=true;}}
+                 }
+             }
+         }
+         if root.choosing-icon: HorizontalLayout {
+             Text { text:root.customizing ? (root.member-name=="" || (root.icon-key=="custom" && root.member-name==root.custom-icon.title) ? "自动填入会员名称" : "保留已有会员名称") : "保存会员后生效";
+                 color:Theme.muted; vertical-alignment:center; font-size:12px;wrap:word-wrap;horizontal-stretch:1; }
+             Action { width:82px;label:"返回";clicked=>{root.back-from-icons();} }
+             if root.customizing: Action {width:106px;primary:true;label:"使用平台";clicked=>{root.apply-platform();}}
+         }
+         if !root.choosing-icon: HorizontalLayout {
+             spacing:10px;
+             if !root.renewing: Action {
+                 width:114px; disclosure:true; upward:true; expanded:root.more-options; label:"更多选项";
+                 clicked => {root.more-options=!root.more-options;root.open-date=0;root.confirming=false;}
+             }
+             Text { text:root.renewing ? "同步保存本地资料，不会扣费" : ""; color:Theme.muted;
+                 font-size:12px; horizontal-stretch:1; vertical-alignment:center; wrap:word-wrap; }
+             Action { width:82px; label:root.renewing ? "返回资料" : "取消"; clicked => {
+                 if root.renewing {root.renewing=false;} else {root.editing=false;}
+                 root.message="";
+             } }
+             Action { width:100px; primary:true; label:root.renewing ? "确认续费" : "保存会员"; clicked => { root.commit(); } }
+         }
+     }
+ }
+ }
+ }
+ }
+ }
+}
+export component Card inherits Window {
+    in property <bool> glass-requested;
+    title:""; no-frame:true;
+    width:Deck.card-width; height:max(1,root.items.length) * Deck.row-height;
+    background:transparent;
+    in property <bool> acrylic-active;
+    in property <[Row]> items;
+    in property <image> frost-image;
+    in property <bool> frost-active;
+    in property <bool> live-frost-active;
+    in property <image> live-frost-image;
+    in-out property <int> frost-request;
+    in property <int> scheme;
+    private property <ColorScheme> palette-scheme: root.scheme == 0 ? ColorScheme.light : root.scheme == 1 ? ColorScheme.dark : ColorScheme.unknown;
+    changed palette-scheme => { Palette.color-scheme = root.palette-scheme; }
+    callback manage();
+    callback press();
+    callback release();
+    callback restore-position();
+    in property <bool> dragging;
+    callback repaint-desktop();
+    changed width => {root.repaint-desktop();}
+    changed height => {root.repaint-desktop();}
+
+    if root.frost-active && !root.live-frost-active && !root.acrylic-active: Image { source:root.frost-image; width:parent.width; height:parent.height; image-fit:fill; }
+    if root.live-frost-active && !root.acrylic-active: Image { source:root.live-frost-image; width:parent.width; height:parent.height; image-fit:fill; }
+
+    VerticalLayout {
+        spacing:0px;
+        for item[index] in root.items: CardFace {
+            item:item;
+            force-solid:root.glass-requested && !root.acrylic-active && !root.frost-active && !root.live-frost-active;
+            if index+1<root.items.length: Rectangle {
+                x:Deck.inset; y:parent.height - 1px; width:parent.width - 2 * Deck.inset; height:1px; background:Theme.line;
+            }
+        }
+    }
+    if !root.acrylic-active: Rectangle { border-width:1px; border-radius:18px; border-color:Theme.line; }
+    TouchArea {
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        accessible-role:button;
+        accessible-label:"打开循日会员看板";
+        accessible-action-default=>{root.manage();}
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down { root.press(); }
+                if event.kind == PointerEventKind.up { root.release(); }
+            }
+        }
+    }
+}

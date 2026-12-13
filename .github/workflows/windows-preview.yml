@@ -1,0 +1,89 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Configure Rust and verify version
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default stable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).packages[0].version
+          if (!$version -or ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version")) {
+            throw "The release tag must equal v$version"
+          }
+      - name: Format and lint
+        run: |
+          cargo fmt --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --locked --release --all-targets -- -D warnings
+      - name: Test and build
+        run: |
+          cargo test --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked
+      - name: Package and verify
+        run: |
+          ./scripts/New-PreviewPackage.ps1
+          ./scripts/Test-Package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dayward-windows-x64
+          path: |
+            target/packages/Dayward-*.zip
+            target/packages/Dayward-*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Dayward-windows-x64
+      - name: Publish the verified files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file="Dayward-${GITHUB_REF_NAME}-windows-x64.zip"
+          sha256sum --check "$file.sha256"
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          cat > notes.md <<EOF
+          ## 循日 Dayward · Windows 11 x64
+
+          下载 **$file**，完整解压后运行 **dayward.exe**。已有版本请先从托盘退出，建议在设置中导出备份。
+
+          本地管理会员到期日、最多三张桌面卡、提前提醒及备份恢复。全屏游戏、混合 DPI 多显示器和动态壁纸恢复仍需更多实机验证。
+
+          [使用手册](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/guide.md) · [本版源码](https://github.com/$GH_REPO/tree/$GITHUB_REF_NAME) · [变更记录](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)
+
+          SHA-256 · $(cut -d ' ' -f 1 "$file.sha256")
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "循日 Dayward $GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}" "$file" "$file.sha256"

@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>循日｜Dayward 交互原型</title>
+  <style>
+    html { color-scheme: light dark; background: light-dark(#f3f2ef,#171719); }
+    body { margin: 0; padding: clamp(8px,2vw,20px); font-family: "Segoe UI","Microsoft YaHei UI",sans-serif; }
+    #vipl { max-inline-size: 1056px; margin-inline: auto; }
+    .icon-library { position: absolute; width: 0; height: 0; overflow: hidden; }
+  </style>
+</head>
+<body>
+<!-- Kubai Icons, kubai-icons-static 0.23.1, line style (MIT). See icons/LICENSE-KUBAI.txt. -->
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="dayward-icon-calendar" viewBox="0 0 24 24"><path d="M4 10.3C4 7.7 4 6.05 5.025 5.025C6.05 4 7.7 4 10.3 4L13.7 4C16.3 4 17.95 4 18.975 5.025C20 6.05 20 7.7 20 10.3L20 13.7C20 16.3 20 17.95 18.975 18.975C17.95 20 16.3 20 13.7 20L10.3 20C7.7 20 6.05 20 5.025 18.975C4 17.95 4 16.3 4 13.7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 8L19 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.88 11.96A1.1199999999999999 1.1199999999999999 0 1 1 9.12 11.96A1.1199999999999999 1.1199999999999999 0 1 1 6.88 11.96Z" fill="currentColor"/><path d="M10.88 11.96A1.1199999999999999 1.1199999999999999 0 1 1 13.12 11.96A1.1199999999999999 1.1199999999999999 0 1 1 10.88 11.96Z" fill="currentColor"/><path d="M14.88 11.96A1.1199999999999999 1.1199999999999999 0 1 1 17.12 11.96A1.1199999999999999 1.1199999999999999 0 1 1 14.88 11.96Z" fill="currentColor"/><path d="M6.88 16.04A1.1199999999999999 1.1199999999999999 0 1 1 9.12 16.04A1.1199999999999999 1.1199999999999999 0 1 1 6.88 16.04Z" fill="currentColor"/><path d="M10.88 16.04A1.1199999999999999 1.1199999999999999 0 1 1 13.12 16.04A1.1199999999999999 1.1199999999999999 0 1 1 10.88 16.04Z" fill="currentColor"/><path d="M14.88 16.04A1.1199999999999999 1.1199999999999999 0 1 1 17.12 16.04A1.1199999999999999 1.1199999999999999 0 1 1 14.88 16.04Z" fill="currentColor"/></symbol>
+  <symbol id="dayward-icon-list" viewBox="0 0 24 24"><path d="M3.24 5A1.76 1.76 0 1 1 6.76 5A1.76 1.76 0 1 1 3.24 5Z" fill="currentColor"/><path d="M3.24 12A1.76 1.76 0 1 1 6.76 12A1.76 1.76 0 1 1 3.24 12Z" fill="currentColor"/><path d="M3.24 19A1.76 1.76 0 1 1 6.76 19A1.76 1.76 0 1 1 3.24 19Z" fill="currentColor"/><path d="M12 5L20 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12L20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 19L20 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="dayward-icon-monitor" viewBox="0 0 24 24"><path d="M3 7.6C3 6.114 3 5.172 3.586 4.586C4.172 4 5.114 4 6.6 4L17.4 4C18.886 4 19.828 4 20.414 4.586C21 5.172 21 6.114 21 7.6L21 11.4C21 12.886 21 13.828 20.414 14.414C19.828 15 18.886 15 17.4 15L6.6 15C5.114 15 4.172 15 3.586 14.414C3 13.828 3 12.886 3 11.4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 15L12 20M8 20L16 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="dayward-icon-plus" viewBox="0 0 24 24"><path d="M12 4L12 20M4 12L20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="dayward-icon-x" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<style>
+#vipl {
+  color-scheme: light dark;
+  --surface: light-dark(#fbfaf7,#1e1e20);
+  --chrome: light-dark(#f5f4f0,#252527);
+  --container: light-dark(#f0eee9,#2a2a2c);
+  --layer: light-dark(#f8f7f2,#272729);
+  --state: light-dark(#e7ece4,#333d33);
+  --line: light-dark(#e2ded7,#404043);
+  --outline: light-dark(#8c877d,#87858a);
+  --ink: light-dark(#2b2a26,#f1eee8);
+  --dim: light-dark(#605c54,#bdb8b0);
+  --accent: light-dark(#3e5748,#c0d1bb);
+  --on-accent: light-dark(#fff,#222b23);
+  --warn: light-dark(#87501d,#edbd87);
+  --danger: light-dark(#953544,#ffb3b7);
+  --ease-out: cubic-bezier(.2,.8,.25,1);
+  --ease-move: cubic-bezier(.2,0,0,1);
+  --ease-in: cubic-bezier(.4,0,1,1);
+  color: var(--ink);
+  font: 14px/1.5 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  container-type: inline-size;
+}
+#vipl[data-theme="light"] { color-scheme: light; }
+#vipl[data-theme="dark"] { color-scheme: dark; }
+#vipl *, #vipl *::before, #vipl *::after { box-sizing: border-box; }
+#vipl [hidden] { display: none !important; }
+#vipl :is(h2,h3,p) { margin: 0; }
+#vipl :is(button,input,select) { color: inherit; font: inherit; }
+#vipl :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#vipl button { touch-action: manipulation; }
+#vipl .window { position: relative; overflow: clip; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+#vipl .chrome {
+  display: flex; align-items: stretch; gap: 16px; min-height: 57px; padding-inline: 20px;
+  border-bottom: 1px solid var(--line); background: var(--chrome);
+}
+#vipl .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 630; white-space: nowrap; }
+#vipl .brand-mark {
+  display: grid; place-items: center; inline-size: 25px; block-size: 25px; flex: none;
+  border-radius: 8px; background: var(--state); color: var(--accent);
+}
+#vipl .ui-icon { display: block; inline-size: 16px; block-size: 16px; flex: none; }
+#vipl .brand-mark .ui-icon { inline-size: 19px; block-size: 19px; }
+#vipl .chrome nav { display: flex; align-items: center; gap: 3px; }
+#vipl .chrome-meta { display: flex; align-items: center; margin-inline-start: auto; }
+#vipl :is(.tab,.action) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; border: 1px solid transparent; border-radius: 22px; padding: 5px 13px;
+  background: transparent; font-size: 13px; font-weight: 550; white-space: nowrap;
+}
+#vipl .tab { color: var(--dim); }
+#vipl .tab[aria-pressed="true"] { background: var(--state); color: var(--accent); font-weight: 620; }
+#vipl :is(.tab,.action,.menu-option):hover { background: var(--state); color: var(--ink); }
+#vipl .primary { background: var(--accent); color: var(--on-accent); }
+#vipl .primary:hover { background: color-mix(in srgb,var(--accent),var(--surface) 12%); color: var(--on-accent); }
+#vipl .outlined { border-color: var(--outline); }
+#vipl .quiet { color: var(--accent); }
+#vipl .danger, #vipl .field-error { color: var(--danger); }
+#vipl .icon-only { inline-size: 38px; padding: 0; }
+#vipl #vipl-appearance { anchor-name: --dayward-appearance; }
+#vipl .chevron {
+  flex: none; inline-size: 7px; block-size: 7px; border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg);
+}
+#vipl details[open] > summary .chevron { transform: translateY(2px) rotate(225deg); }
+
+#vipl .view-frame { block-size: 478px; overflow: clip; }
+#vipl :is(.mainpane,.desktop-area) {
+  block-size: 100%; min-width: 0; overflow-y: auto; overflow-x: clip;
+  scrollbar-gutter: stable both-edges; scrollbar-width: thin; overscroll-behavior-y: contain;
+}
+#vipl .page-content { max-inline-size: 680px; margin: 0 auto; padding: 29px 22px 24px; }
+#vipl .hero, #vipl .list-head, #vipl .panel-head, #vipl .panel-actions, #vipl .switch-row {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px 12px;
+}
+#vipl .hero { margin-bottom: 17px; }
+#vipl .hero h2 { font-size: 27px; font-weight: 630; line-height: 1.24; letter-spacing: -.02em; }
+#vipl .hero-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+#vipl #vipl-filter {
+  min-height: 36px; inline-size: 88px; padding: 4px 6px; font-size: 13px; border: 1px solid var(--outline); border-radius: 9px;
+  color: var(--ink); background: var(--surface);
+}
+#vipl .list-head .hint { margin-inline-start: auto; text-align: end; }
+#vipl .dashboard-list { border-top: 1px solid var(--line); }
+#vipl :is(.member,.past-row) {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; width: 100%;
+  position: relative; gap: 12px; min-height: 64px; padding: 9px 23px 9px 10px; text-align: start;
+  border: 0; border-bottom: 1px solid var(--line); background: transparent;
+}
+#vipl :is(.member,.past-row):hover { background: var(--container); }
+#vipl :is(.member,.past-row):focus-visible { outline-offset: -2px; border-radius: 5px; }
+#vipl :is(.member,.past-row):is(:hover,:focus-visible) .name { text-decoration: underline; text-underline-offset: .19em; }
+#vipl :is(.member,.past-row):is(:hover,:focus-visible)::after {
+  content: ""; position: absolute; inset-inline-end: 9px; inset-block-start: 50%; inline-size: 5px; block-size: 5px;
+  border-inline-end: 1px solid var(--dim); border-block-end: 1px solid var(--dim); transform: translateY(-50%) rotate(-45deg);
+}
+#vipl .name { font-weight: 590; overflow-wrap: anywhere; }
+#vipl :is(.date,.hint,.empty,.past-status) { color: var(--dim); font-size: 13px; }
+#vipl .date { position: relative; }
+#vipl .expiry-line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+#vipl .remaining-progress { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+#vipl .remaining-track {
+  position: relative; display: block; inline-size: 56px; block-size: 4px; overflow: hidden; border-radius: 4px;
+  background: color-mix(in srgb,var(--dim) 30%,var(--surface));
+}
+#vipl .remaining-fill {
+  position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left center;
+}
+#vipl [data-status="soon"] .remaining-fill { background: var(--warn); }
+#vipl .progress-value { font-size: 11px; font-variant-numeric: tabular-nums; }
+#vipl :is(.date,.days,.widget strong) { font-variant-numeric: tabular-nums; }
+#vipl .count { display: grid; justify-items: end; gap: 3px; text-align: end; }
+#vipl .count-line { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
+#vipl .days { font-size: 17px; line-height: 1.2; font-weight: 640; white-space: nowrap; }
+#vipl .days small { font-size: 12px; font-weight: 520; }
+#vipl .status { font-size: 11px; line-height: 1.3; }
+#vipl .member[data-status="soon"] :is(.days,.status) { color: var(--warn); }
+#vipl .past-row { min-height: 56px; }
+#vipl .past-status { text-align: end; }
+#vipl .empty { padding: 15px 4px; }
+#vipl .disclosure { min-width: 0; }
+#vipl .disclosure > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
+  padding: 4px 12px; border-radius: 10px; color: var(--dim); list-style: none; font-size: 13px;
+}
+#vipl .disclosure > summary::-webkit-details-marker { display: none; }
+#vipl .disclosure > summary:hover { background: var(--container); color: var(--ink); }
+#vipl .disclosure > summary:active { background: var(--state); color: var(--ink); }
+#vipl .chevron { margin-inline-end: 3px; }
+#vipl #vipl-past { margin-top: 6px; }
+#vipl #vipl-past[data-filter="past"] > summary { display: none; }
+
+#vipl .settings-block { border-top: 1px solid var(--line); }
+#vipl .switch-row { min-height: 54px; padding: 5px 4px; font-weight: 590; }
+#vipl .switch {
+  appearance: none; display: inline-grid; place-content: center start; flex: none; margin: 0;
+  inline-size: 44px; block-size: 25px; padding: 3px; border: 1px solid var(--outline); border-radius: 15px; background: var(--container);
+}
+#vipl .switch::before {
+  content: ""; display: block; inline-size: 16px; block-size: 16px; border-radius: 50%; background: var(--dim);
+}
+#vipl .switch:checked { border-color: var(--accent); background: var(--accent); }
+#vipl .switch:checked::before { background: var(--on-accent); transform: translateX(19px); }
+#vipl .settings-block .hint { padding: 8px 4px 5px; }
+#vipl .choices { display: grid; }
+#vipl .choose {
+  display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px;
+  border-radius: 8px; font-size: 13px;
+}
+#vipl .choose:has(input:not(:disabled)):hover { background: var(--container); }
+#vipl .choose span { overflow-wrap: anywhere; }
+#vipl .choose:has(input:disabled) { color: var(--dim); }
+#vipl .choose input { inline-size: 16px; block-size: 16px; flex: none; margin: 0; accent-color: var(--accent); }
+
+#vipl .appearance-menu {
+  position: fixed; inset: 69px max(14px, calc((100vw - 1056px) / 2 + 20px)) auto auto;
+  margin: 5px 0 0; padding: 5px; min-inline-size: 155px;
+  border: 1px solid var(--line); border-radius: 13px; background: var(--layer); color: var(--ink);
+  box-shadow: 0 8px 25px #0002; transform-origin: top right;
+}
+@supports (top: anchor(bottom)) {
+  #vipl .appearance-menu { position-anchor: --dayward-appearance; inset: anchor(bottom) anchor(right) auto auto; }
+}
+#vipl .menu-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  inline-size: 100%; min-height: 37px; padding: 5px 10px; text-align: start;
+  font-size: 13px; border: 0; border-radius: 8px; background: transparent;
+}
+#vipl .menu-option[aria-pressed="true"] { background: var(--state); color: var(--accent); font-weight: 600; }
+#vipl .menu-option[aria-pressed="true"]::after {
+  content: ""; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor;
+}
+
+#vipl .panel-dialog {
+  inline-size: min(446px,calc(100% - 28px)); max-inline-size: none;
+  max-block-size: min(660px,calc(100% - 32px)); margin: auto; padding: 0;
+  border: 1px solid var(--line); border-radius: 25px;
+  background: var(--layer); color: var(--ink); overflow: hidden;
+}
+#vipl .panel-dialog::backdrop { background-color: rgb(0 0 0 / .33); }
+#vipl .panel-dialog:not([open]), #vipl .panel-dialog:not([open])::backdrop { pointer-events: none; }
+#vipl .panel-layout { display: flex; flex-direction: column; max-block-size: min(658px,calc(100dvh - 34px)); }
+#vipl .panel-head { flex: none; padding: 13px 16px 8px 22px; }
+#vipl .panel-head h3 { font-size: 20px; font-weight: 630; }
+#vipl #vipl-editor .panel-body { flex: 1; }
+#vipl #vipl-editor { block-size: min(448px,calc(100dvh - 34px)); }
+#vipl .panel-body { min-block-size: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: 6px 22px 14px; }
+#vipl .panel-actions { flex: none; justify-content: flex-end; padding: 8px 17px 15px; border-top: 1px solid var(--line); }
+#vipl .panel-actions .danger { margin-inline-end: auto; }
+#vipl .field {
+  display: grid; gap: 5px; min-inline-size: 0; margin-bottom: 11px;
+  font-size: 12px; font-weight: 550;
+}
+#vipl .field :is(input,select) {
+  min-width: 0; inline-size: 100%; min-height: 41px; border: 1px solid var(--outline); border-radius: 9px;
+  padding: 4px 9px; background: var(--surface); color: var(--ink); font-weight: 400; font-size: 14px;
+}
+#vipl .field input::placeholder { color: var(--dim); opacity: 1; }
+#vipl .twocol { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px; }
+#vipl .editor-more { margin: 10px 0 0; border-top: 1px solid var(--line); }
+#vipl .editor-more > summary { padding-inline: 3px; }
+#vipl .editor-extra { padding: 4px 1px; }
+#vipl .editor-status { margin-bottom: 11px; }
+#vipl .confirmation { margin-top: 10px; padding: 11px; border-radius: 11px; background: var(--container); }
+#vipl .confirm-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 7px; }
+#vipl .field-error { margin-top: 8px; font-size: 13px; }
+#vipl .wall {
+  display: flex; align-items: start; justify-content: flex-end; block-size: 250px;
+  margin-bottom: 12px; border-radius: 13px; background: var(--container); padding: 12px;
+}
+#vipl .mini-set { display: grid; gap: 7px; width: min(231px,100%); max-block-size: 100%; overflow: auto; scrollbar-width: thin; }
+#vipl .widget {
+  --widget-ink: light-dark(#2b2a26,#f1eee8);
+  --widget-dim: light-dark(#605d55,#bdb8b0);
+  --widget-warn: light-dark(#8a4b20,#edbd87);
+  --widget-paper: light-dark(#fbfaf8,#232324);
+  --widget-line: light-dark(#cecac2,#565458);
+  --widget-accent: light-dark(#3e5748,#c0d1bb);
+  color: var(--widget-ink); background: var(--widget-paper); border: 1px solid var(--widget-line);
+  padding: 8px 10px; border-radius: 9px; min-width: 0;
+}
+#vipl .widget-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 6px; }
+#vipl .widget-head span, #vipl .widget small { display: block; font-size: 11px; overflow-wrap: anywhere; }
+#vipl .widget-head span { font-weight: 580; }
+#vipl .widget strong { display: block; font-size: 19px; font-weight: 630; line-height: 1.25; }
+#vipl .widget[data-status="soon"] strong, #vipl .widget-status { color: var(--widget-warn); }
+#vipl .widget-detail {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; color: var(--widget-dim);
+}
+#vipl .widget .remaining-track { inline-size: 43px; block-size: 3px; background: var(--widget-line); }
+#vipl .widget .remaining-fill { background: var(--widget-accent); }
+#vipl .widget[data-status="soon"] .remaining-fill { background: var(--widget-warn); }
+#vipl [data-look="light"] .widget {
+  --widget-ink:#2b2a26; --widget-dim:#605d55; --widget-warn:#8a4b20; --widget-paper:#fbfaf8; --widget-line:#cecac2; --widget-accent:#3e5748;
+}
+#vipl [data-look="dark"] .widget {
+  --widget-ink:#f1eee8; --widget-dim:#bdb8b0; --widget-warn:#edbd87; --widget-paper:#232324; --widget-line:#565458; --widget-accent:#c0d1bb;
+}
+#vipl [data-look="compact"] .widget { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 0 6px; }
+#vipl [data-look="compact"] .widget-head { display: block; }
+#vipl [data-look="compact"] .widget-detail { grid-column: 1/-1; }
+#vipl [data-look="compact"] .widget strong { font-size: 14px; }
+#vipl .mini-empty { color: var(--dim); background: var(--surface); border-radius: 6px; padding: 9px; font-size: 12px; }
+#vipl .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+:root:has(#vipl .panel-dialog[open]) { overflow: hidden; }
+@container (max-width: 560px) {
+  #vipl .chrome { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px; padding: 5px 12px 7px; }
+  #vipl .chrome nav { grid-column: 1/-1; grid-row: 2; }
+  #vipl .chrome-meta { grid-column: 2; grid-row: 1; }
+  #vipl .view-frame { block-size: 490px; }
+  #vipl .page-content { padding: 18px 11px 18px; }
+  #vipl .hero { margin-bottom: 12px; }
+  #vipl .hero h2 { font-size: 23px; }
+  #vipl .days { font-size: 16px; }
+  #vipl .member .remaining-track { inline-size: 39px; }
+}
+@media (max-width: 580px) {
+  #vipl .panel-dialog {
+    inset: auto 0 0; margin: 0; inline-size: 100%;
+    max-block-size: min(660px,calc(100% - 16px)); border-radius: 24px 24px 0 0;
+  }
+  #vipl .panel-layout { max-block-size: min(658px,calc(100dvh - 18px)); }
+  #vipl .panel-body { padding-inline: 16px; }
+  #vipl .panel-head { padding-inline: 16px 12px; }
+  #vipl #vipl-editor { block-size: min(440px,calc(100dvh - 18px)); }
+}
+@media (pointer: coarse) {
+  #vipl :is(.tab,.action,.menu-option,.choose,#vipl-filter,.field :is(input,select)) { min-height: 44px; }
+  #vipl .icon-only { inline-size: 44px; }
+  #vipl .field :is(input,select), #vipl #vipl-filter { font-size: 16px; }
+  #vipl #vipl-filter { inline-size: 95px; }
+}
+
+#vipl :is(.panel-dialog,.appearance-menu) { opacity: 0; }
+#vipl .panel-dialog[open], #vipl .appearance-menu:popover-open { opacity: 1; }
+#vipl .panel-dialog::backdrop { opacity: 0; }
+#vipl .panel-dialog[open]::backdrop { opacity: 1; }
+@supports (transition-behavior: allow-discrete) {
+  #vipl :is(.panel-dialog,.appearance-menu) {
+    transition: opacity 110ms var(--ease-in), display 165ms allow-discrete, overlay 165ms allow-discrete;
+  }
+  #vipl .panel-dialog[open], #vipl .appearance-menu:popover-open { transition-timing-function: var(--ease-out); }
+  #vipl .panel-dialog::backdrop { transition: opacity 155ms linear, display 165ms allow-discrete, overlay 165ms allow-discrete; }
+  @starting-style {
+    #vipl .panel-dialog[open], #vipl .appearance-menu:popover-open, #vipl .panel-dialog[open]::backdrop { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(#vipl[data-native-theme-transition]) { view-transition-name: none; }
+  #vipl[data-native-theme-transition] .window { view-transition-name: dayward-theme; }
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(dayward-theme), ::view-transition-old(dayward-theme) { animation: none; }
+  ::view-transition-image-pair(dayward-theme) { isolation: isolate; }
+  ::view-transition-old(dayward-theme), ::view-transition-new(dayward-theme) { mix-blend-mode: normal; }
+  ::view-transition-new(dayward-theme) { animation: dayward-theme-reveal 180ms cubic-bezier(.45,.05,.3,1) both; }
+  @keyframes dayward-theme-reveal {
+    from { clip-path: inset(0 0 100% 0); }
+    to { clip-path: inset(0); }
+  }
+  #vipl[data-theme-ready]:not([data-native-theme-transition]) :is(.window,.chrome,.action,.tab,.member,.past-row,.date,.days,.status) {
+    transition: background-color 120ms var(--ease-move), color 120ms var(--ease-move), border-color 120ms var(--ease-move);
+  }
+  #vipl :is(.action,.tab,.chevron) { transition: transform 130ms var(--ease-out); }
+  #vipl .switch::before { transition: transform 160ms var(--ease-move); }
+  #vipl[data-pointer] :is(.action,.tab):active { transform: scale(.975); }
+  #vipl :is(.panel-dialog,.appearance-menu) {
+    transition: opacity 115ms var(--ease-in), transform 145ms var(--ease-in),
+      display 145ms allow-discrete, overlay 145ms allow-discrete;
+  }
+  #vipl .panel-dialog { transform: translateY(12px); }
+  #vipl .appearance-menu { transform: translateY(-5px) scale(.98); }
+  #vipl .panel-dialog[open], #vipl .appearance-menu:popover-open {
+    transform: none; transition-duration: 180ms,220ms,220ms,220ms; transition-timing-function: var(--ease-out);
+  }
+  #vipl .appearance-menu:popover-open { transition-duration: 130ms,155ms,155ms,155ms; }
+  @starting-style {
+    #vipl .panel-dialog[open] { transform: translateY(14px); }
+    #vipl .appearance-menu:popover-open { transform: translateY(-5px) scale(.98); }
+  }
+  @media (max-width: 580px) {
+    #vipl .panel-dialog { transform: translateY(28px); }
+    #vipl .panel-dialog[open] { transform: none; }
+    @starting-style { #vipl .panel-dialog[open] { transform: translateY(28px); } }
+  }
+  #vipl .disclosure > summary { transition: transform 110ms var(--ease-out); }
+  #vipl[data-pointer] .disclosure > summary:active { transform: scale(.992); }
+  @supports selector(details::details-content) {
+    #vipl .disclosure::details-content {
+      opacity: 0; transform: translateY(-5px);
+      transition: opacity 125ms var(--ease-out), transform 145ms var(--ease-out),
+        content-visibility 145ms allow-discrete;
+    }
+    #vipl .disclosure[open]::details-content { opacity: 1; transform: none; }
+  }
+  #vipl .first-list { animation: dayward-list-ready 160ms var(--ease-out) both; }
+  @keyframes dayward-list-ready { from { opacity: .78; } to { opacity: 1; } }
+}
+#vipl .notice {
+  position: absolute; inset: auto auto 12px 50%; z-index: 1;
+  width: max-content; max-inline-size: calc(100% - 28px); padding: 8px 14px;
+  border-radius: 11px; background: var(--ink); color: var(--surface);
+  font-size: 13px; overflow-wrap: anywhere; pointer-events: none;
+  opacity: 0; transform: translateX(-50%); transition: opacity 120ms var(--ease-out);
+}
+#vipl .notice[data-visible] { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  #vipl .notice { transform: translate(-50%,8px); transition: opacity 120ms var(--ease-out), transform 160ms var(--ease-out); }
+  #vipl .notice[data-visible] { transform: translate(-50%,0); }
+}
+#vipl .mainpane .page-content { padding-bottom: 52px; }
+</style>
+
+<section id="vipl" aria-label="循日｜Dayward 界面预览">
+  <div class="window">
+    <header class="chrome">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-calendar"></use></svg></span>
+        <span class="brand-name">循日｜Dayward</span>
+      </div>
+      <nav aria-label="主窗口">
+        <button type="button" class="tab" data-view="dashboard" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-list"></use></svg><span>会员看板</span></button>
+        <button type="button" class="tab" data-view="desktop" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-monitor"></use></svg><span>桌面组件</span></button>
+      </nav>
+      <div class="chrome-meta">
+        <button type="button" class="action quiet" id="vipl-appearance" popovertarget="dayward-appearance-menu" aria-describedby="dayward-theme-description">外观<span class="chevron" aria-hidden="true"></span></button>
+        <div class="appearance-menu" id="dayward-appearance-menu" popover aria-label="主题模式">
+          <button type="button" class="menu-option" data-theme-mode="light" aria-pressed="false">浅色</button>
+          <button type="button" class="menu-option" data-theme-mode="dark" aria-pressed="false">深色</button>
+          <button type="button" class="menu-option" data-theme-mode="system" aria-pressed="true">跟随系统</button>
+          <button type="button" class="menu-option" data-theme-mode="time" aria-pressed="false">跟随时间</button>
+        </div>
+        <span id="dayward-theme-description" class="sr" aria-live="polite"></span>
+      </div>
+    </header>
+    <div class="view-frame">
+      <main class="mainpane" data-screen="dashboard" aria-description="本页是交互预览，刷新后会恢复示例。">
+        <div class="page-content first-list" data-view-content>
+          <header class="hero">
+            <h2>我的会员</h2>
+            <div class="hero-actions">
+              <select id="vipl-filter" aria-label="筛选">
+                <option value="all">全部</option><option value="soon">即将到期</option><option value="past">已到期</option>
+              </select>
+              <button type="button" class="action primary" id="vipl-add" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-plus"></use></svg><span>添加会员</span></button>
+            </div>
+          </header>
+          <div class="dashboard-list">
+            <div class="tiles" id="vipl-tiles"></div>
+            <details class="disclosure" id="vipl-past" hidden>
+              <summary><span data-past-count></span><span class="chevron" aria-hidden="true"></span></summary>
+              <div class="past-list"></div>
+            </details>
+            <p id="vipl-empty" class="empty" hidden></p>
+          </div>
+        </div>
+      </main>
+      <section class="desktop-area" data-screen="desktop" hidden aria-labelledby="vipl-desktop-heading">
+        <div class="page-content" data-view-content>
+          <header class="hero">
+            <h2 id="vipl-desktop-heading">桌面组件</h2>
+            <button class="action outlined" type="button" data-open-preview aria-haspopup="dialog">预览卡片</button>
+          </header>
+          <div class="settings-block">
+            <label class="switch-row"><span>启用桌面组件</span><input class="switch" role="switch" type="checkbox" data-enable checked></label>
+            <p class="hint" data-choice-hint id="vipl-choice-hint"></p>
+            <div class="choices" role="group" aria-labelledby="vipl-choice-hint" data-choices></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p class="sr" aria-live="polite" data-live></p>
+    <p class="notice" data-notice aria-hidden="true"></p>
+  </div>
+  <dialog class="panel-dialog" id="vipl-editor-dialog" aria-labelledby="vipl-editor-title">
+    <form class="panel-layout" id="vipl-editor">
+      <div class="panel-head">
+        <h3 id="vipl-editor-title">添加会员</h3>
+        <button type="button" class="action quiet icon-only" data-close-editor aria-label="关闭编辑"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-x"></use></svg></button>
+      </div>
+      <div class="panel-body">
+        <label class="field">会员名称<input name="memberName" placeholder="例如夸克网盘…" autocomplete="off" maxlength="45" required autofocus></label>
+        <label class="field">日期方式
+          <select name="mode"><option value="manual">直接填写到期日</option><option value="period">开通日 ＋ 周期</option></select>
+        </label>
+        <label class="field" data-manual>到期日<input type="date" name="end" min="1900-01-01" max="9999-12-31" required></label>
+        <div data-period hidden>
+          <div data-start-period></div>
+          <div class="twocol">
+            <label class="field">周期数<input type="number" name="amount" min="1" max="36600" step="1" value="1" disabled></label>
+            <label class="field">单位<select name="unit" disabled><option value="day">天</option><option value="month" selected>月</option><option value="year">年</option></select></label>
+          </div>
+          <p class="hint" data-computed></p>
+        </div>
+        <details class="disclosure editor-more">
+          <summary><span>更多选项</span><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="editor-extra">
+            <p class="hint editor-status" data-entry-meta hidden></p>
+            <label class="field">模板
+              <select name="preset">
+                <option value="">自定义</option><option value="quark">夸克网盘</option>
+                <option value="bili">哔哩哔哩大会员</option><option value="ai">ChatGPT Plus</option>
+              </select>
+            </label>
+            <label class="field">分类
+              <select name="category"><option value="cloud">网盘</option><option value="video">视频</option><option value="ai">AI</option><option value="other">其他</option></select>
+            </label>
+            <div data-start-manual>
+              <label class="field" data-start-field><span data-start-label>开通日（选填）</span><input type="date" name="start" min="1900-01-01" max="9999-12-31"></label>
+            </div>
+            <label class="choose"><input type="checkbox" name="pinned"><span>选入桌面组件</span></label>
+          </div>
+        </details>
+        <p class="field-error" data-error role="alert" hidden></p>
+        <div class="confirmation" data-confirm hidden>
+          <p>删除这条会员记录？</p>
+          <div class="confirm-actions"><button type="button" class="action danger" data-confirm-delete>确认删除</button><button type="button" class="action" data-cancel-delete>保留</button></div>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button type="button" class="action danger" data-delete hidden>删除</button>
+        <button type="button" class="action quiet" data-close-editor>取消</button>
+        <button type="submit" class="action primary" data-save>保存</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="panel-dialog" id="vipl-preview-dialog" aria-labelledby="vipl-preview-heading">
+    <div class="panel-layout">
+      <div class="panel-head">
+        <h3 id="vipl-preview-heading">桌面卡片预览</h3>
+        <button type="button" class="action quiet icon-only" data-close-preview aria-label="关闭桌面预览"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#dayward-icon-x"></use></svg></button>
+      </div>
+      <div class="panel-body">
+        <div class="wall" aria-label="桌面右上角的小组件"><div class="mini-set" data-mini></div></div>
+        <label class="field">卡片样式
+          <select id="vipl-look"><option value="theme">跟随界面</option><option value="light">浅色实底</option><option value="dark">深色实底</option><option value="compact">紧凑单行</option></select>
+        </label>
+      </div>
+    </div>
+  </dialog>
+</section>
+
+<script>
+(() => {
+  const root = document.getElementById("vipl");
+  const one = (selector) => root.querySelector(selector);
+  const all = (selector) => [...root.querySelectorAll(selector)];
+  const presets = {
+    quark: { name: "夸克网盘", category: "cloud" },
+    bili: { name: "哔哩哔哩大会员", category: "video" },
+    ai: { name: "ChatGPT Plus", category: "ai" }
+  };
+  const DAY = 86400000;
+  const now = new Date();
+  const calendarDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const demoDate = offset => new Date(calendarDay + offset * DAY).toISOString().slice(0, 10);
+  const today = demoDate(0);
+  const limit = 3;
+  let entries = [
+    { id: 1, preset: "quark", ...presets.quark, mode: "period", start: demoDate(-21), amount: 30, unit: "day", pinned: true },
+    { id: 2, preset: "bili", ...presets.bili, mode: "manual", start: "", end: demoDate(17), pinned: false },
+    { id: 3, preset: "ai", ...presets.ai, mode: "period", start: demoDate(-7), amount: 31, unit: "day", pinned: true },
+    { id: 4, preset: "", name: "115 网盘", category: "cloud", mode: "manual", start: "", end: demoDate(-6), pinned: false }
+  ];
+  let enabled = true;
+  let look = "theme";
+  let filter = "all";
+  let editingId = null;
+  let nextId = 5;
+  let noticeTimeout;
+  const form = one("#vipl-editor");
+  const field = (name) => form.elements.namedItem(name);
+  const editorDialog = one("#vipl-editor-dialog");
+  const previewDialog = one("#vipl-preview-dialog");
+  const pastSection = one("#vipl-past");
+  const filterControl = one("#vipl-filter");
+  const confirmDelete = one("[data-confirm]");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const appearanceButton = one("#vipl-appearance");
+  const appearanceMenu = one("#dayward-appearance-menu");
+  let themeMode = "system";
+  const themeDescription = one("#dayward-theme-description");
+  const daytimeStarts = 7;
+  const nighttimeStarts = 19;
+  let nextThemeSwitch;
+  let themeTransition;
+  let requestedTheme;
+  if (typeof document.startViewTransition === "function") root.dataset.nativeThemeTransition = "";
+
+  function showTheme(theme) {
+    if (requestedTheme === theme) return;
+    requestedTheme = theme;
+    themeTransition?.skipTransition();
+    const commit = () => {
+      if (requestedTheme === theme) root.dataset.theme = theme;
+    };
+    if (!root.hasAttribute("data-native-theme-transition") ||
+        !root.hasAttribute("data-theme-ready") || reduceMotion.matches ||
+        document.hidden || root.dataset.theme === theme) {
+      commit();
+      return;
+    }
+
+    const transition = document.startViewTransition(commit);
+    themeTransition = transition;
+    function finish() {
+      if (themeTransition === transition) themeTransition = undefined;
+    }
+    transition.finished.then(finish, finish);
+  }
+
+  function applyTheme() {
+    window.clearTimeout(nextThemeSwitch);
+    const mode = themeMode;
+    let theme = mode;
+    if (mode === "system") theme = systemTheme.matches ? "dark" : "light";
+    if (mode === "time") {
+      const now = new Date();
+      const hour = now.getHours();
+      const isDay = hour >= daytimeStarts && hour < nighttimeStarts;
+      theme = isDay ? "light" : "dark";
+      const next = new Date(now);
+      if (hour >= nighttimeStarts) next.setDate(next.getDate() + 1);
+      next.setHours(isDay ? nighttimeStarts : daytimeStarts, 0, 0, 0);
+      nextThemeSwitch = window.setTimeout(applyTheme, Math.max(1, next.getTime() - now.getTime()));
+    }
+    showTheme(theme);
+    const description = "当前为" + (theme === "dark" ? "深色" : "浅色") +
+      (mode === "time" ? "。本地时间 07:00 至 19:00 为浅色，其余时间为深色。" : "。");
+    if (themeDescription.textContent !== description) themeDescription.textContent = description;
+  }
+
+  all("[data-theme-mode]").forEach(button => button.addEventListener("click", () => {
+    themeMode = button.dataset.themeMode;
+    all("[data-theme-mode]").forEach(peer => peer.setAttribute("aria-pressed", String(peer === button)));
+    appearanceMenu.hidePopover();
+    appearanceButton.focus({ preventScroll: true });
+    applyTheme();
+  }));
+  systemTheme.addEventListener("change", () => { if (themeMode === "system") applyTheme(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && themeMode === "time") applyTheme();
+  });
+  window.addEventListener("focus", () => { if (themeMode === "time") applyTheme(); });
+  applyTheme();
+  requestAnimationFrame(() => {
+    root.dataset.themeReady = "";
+  });
+  const narrow = () => root.clientWidth <= 560;
+  const timing = { switchView: 185, reorder: 210, widget: 180 };
+  const css = getComputedStyle(root);
+  const easing = {
+    out: css.getPropertyValue("--ease-out").trim(),
+    move: css.getPropertyValue("--ease-move").trim()
+  };
+  const motions = new WeakMap();
+  const activeView = () => one("[data-screen]:not([hidden])").dataset.screen;
+  const playMotion = () => root.hasAttribute("data-pointer") && !reduceMotion.matches && !document.hidden;
+  root.addEventListener("pointerdown", () => {
+    themeTransition?.skipTransition();
+    root.dataset.pointer = "";
+  }, true);
+  root.addEventListener("keydown", () => {
+    themeTransition?.skipTransition();
+    delete root.dataset.pointer;
+    cancelSpatialMotion();
+  }, true);
+  reduceMotion.addEventListener("change", () => {
+    if (!reduceMotion.matches) return;
+    themeTransition?.skipTransition();
+    cancelSpatialMotion();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancelSpatialMotion(); });
+  function cancelSpatialMotion() {
+    root.getAnimations({ subtree: true }).filter(animation => animation.id.startsWith("vipl-")).forEach(animation => animation.cancel());
+  }
+  function motion(target, id, frames, duration, curve = easing.out) {
+    if (!target || !playMotion()) return;
+    motions.get(target)?.cancel();
+    const playback = target.animate(frames, { duration, easing: curve });
+    playback.id = "vipl-" + id;
+    motions.set(target, playback);
+  }
+  function reveal(target, id, x, y, duration, curve, startOpacity = .76) {
+    motion(target, id, [
+      { transform: "translate(" + x + "px," + y + "px)", opacity: startOpacity },
+      { transform: "translate(0px,0px)", opacity: 1 }
+    ], duration, curve);
+  }
+  function motionNodes(container, attribute) {
+    return [...container.querySelectorAll("[" + attribute + "]")].filter(node => !node.closest("[hidden],details:not([open])")).slice(0, 10);
+  }
+  function positions(container, attribute) {
+    if (!container || !playMotion()) return null;
+    const origin = container.getBoundingClientRect().top;
+    return new Map(motionNodes(container, attribute).map(node => [node.getAttribute(attribute), node.getBoundingClientRect().top - origin]));
+  }
+  function settle(container, attribute, before, kind, duration, savedId = null) {
+    if (!before || !container) return;
+    const origin = container.getBoundingClientRect().top;
+    const measurements = motionNodes(container, attribute).map(node => {
+      const id = node.getAttribute(attribute);
+      return { node, id, previousTop: before.get(id), top: node.getBoundingClientRect().top - origin };
+    });
+    for (const item of measurements) {
+      if (item.previousTop === undefined) {
+        if (kind === "widget" || item.id === String(savedId)) {
+          reveal(item.node, kind + "-enter", kind === "widget" ? 10 : 0, 9, duration, easing.out, .62);
+        }
+        continue;
+      }
+      const delta = item.previousTop - item.top;
+      if (Math.abs(delta) < 1) continue;
+      const offset = Math.max(-150, Math.min(150, delta));
+      motion(item.node, kind + "-move", [{ transform: "translateY(" + offset + "px)" }, { transform: "translateY(0px)" }],
+        duration, easing.move);
+    }
+  }
+  const memberPositions = () => positions(one(".mainpane"), "data-entry-id");
+  const visiblePreview = () => previewDialog.open ? one("[data-mini]") : null;
+  function refreshDesktop() {
+    const preview = visiblePreview();
+    const before = positions(preview, "data-widget-id");
+    render();
+    settle(preview, "data-widget-id", before, "widget", timing.widget);
+  }
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const localDate = (date) => date.toISOString().slice(0, 10);
+  const clock = (value) => Date.parse(value + "T00:00:00Z");
+  const dateLabel = (value) => {
+    const [, month, day] = value.split("-").map(Number);
+    return (value.slice(0, 4) === today.slice(0, 4) ? "" : value.slice(0, 4) + " 年 ") + month + " 月 " + day + " 日";
+  };
+  function addPeriod(value, amount, unit) {
+    if (!value || !Number.isInteger(amount) || amount < 1 || amount > 36600) return "";
+    const date = new Date(clock(value));
+    if (unit === "day") date.setUTCDate(date.getUTCDate() + amount);
+    else {
+      const initialDay = date.getUTCDate();
+      date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth() + (unit === "year" ? amount * 12 : amount));
+      const last = new Date(date.getTime());
+      last.setUTCMonth(last.getUTCMonth() + 1, 0);
+      date.setUTCDate(Math.min(initialDay, last.getUTCDate()));
+    }
+    return Number.isFinite(date.getTime()) && date.getUTCFullYear() <= 9999 ? localDate(date) : "";
+  }
+  function describe(entry) {
+    const expiry = entry.mode === "manual" ? entry.end : addPeriod(entry.start, entry.amount, entry.unit);
+    const days = Math.round((clock(expiry) - clock(today)) / DAY);
+    const total = entry.start ? Math.round((clock(expiry) - clock(entry.start)) / DAY) : 0;
+    const ratio = total > 0 ? Math.round(Math.min(1, Math.max(0, days / total)) * 100) : null;
+    const status = days < 0 ? "past" : days <= 14 ? "soon" : "active";
+    const readable = days < 0 ? "已到期" : days === 0 ? "今天到期" : status === "soon" ? "即将到期" : "有效";
+    return { ...entry, expiry, days, ratio, status, readable };
+  }
+  const sorted = () => entries.map(describe).sort((a, b) => a.expiry.localeCompare(b.expiry) || a.id - b.id);
+  function expiryLabel(item) {
+    const date = el("time", "date");
+    date.append(el("span", "sr", "到期日 "), dateLabel(item.expiry));
+    date.dateTime = item.expiry;
+    return date;
+  }
+
+  function remainingProgress(ratio, showValue = false) {
+    const progress = el("span", "remaining-progress");
+    progress.title = "剩余 " + ratio + "%";
+    const track = el("span", "remaining-track");
+    track.setAttribute("aria-hidden", "true");
+    const fill = el("span", "remaining-fill");
+    fill.style.transform = "scaleX(" + ratio / 100 + ")";
+    track.append(fill);
+    const label = el("span", showValue ? "progress-value" : "sr");
+    if (showValue) label.append(el("span", "sr", "剩余 "), ratio + "%");
+    else label.textContent = progress.title;
+    progress.append(track, label);
+    return progress;
+  }
+
+  function tile(item) {
+    const button = el("button", item.status === "past" ? "past-row" : "member");
+    button.type = "button";
+    button.dataset.status = item.status;
+    button.dataset.entryId = String(item.id);
+    button.setAttribute("aria-haspopup", "dialog");
+    const count = el("span", "count");
+    if (item.status === "past") count.append(el("span", "past-status", item.readable));
+    else {
+      const line = el("span", "count-line");
+      const days = el("strong", "days", item.days === 0 ? "今天到期" : String(item.days));
+      if (item.days > 0) days.append(el("small", "", " 天"));
+      line.append(days);
+      if (item.status === "soon" && item.days > 0) line.append(el("span", "status", item.readable));
+      count.append(line);
+    }
+    const expiry = el("span", "expiry-line");
+    if (item.ratio !== null && item.days >= 0) expiry.append(remainingProgress(item.ratio));
+    expiry.append(expiryLabel(item));
+    count.append(expiry);
+    button.append(el("span", "name", item.name), count);
+    button.addEventListener("click", () => edit(item.id));
+    return button;
+  }
+  function widget(item) {
+    const card = el("div", "widget");
+    card.dataset.status = item.status;
+    card.dataset.widgetId = String(item.id);
+    const count = item.days <= 0 ? item.readable : "还剩 " + item.days + " 天";
+    const detail = el("div", "widget-detail");
+    detail.append(el("small", "", dateLabel(item.expiry) + "到期"));
+    if (item.ratio !== null && item.days >= 0) detail.append(remainingProgress(item.ratio, true));
+    const heading = el("div", "widget-head");
+    heading.append(el("span", "", item.name));
+    if (item.status === "soon" && item.days > 0) heading.append(el("span", "widget-status", item.readable));
+    card.append(heading, el("strong", "", count), detail);
+    return card;
+  }
+  function notify(text, showNotice = false) {
+    one("[data-live]").textContent = text;
+    if (!showNotice) return;
+    const notice = one("[data-notice]");
+    notice.textContent = text;
+    notice.dataset.visible = "";
+    window.clearTimeout(noticeTimeout);
+    noticeTimeout = window.setTimeout(() => { delete notice.dataset.visible; }, 3800);
+  }
+  function render() {
+    const items = sorted();
+    const current = items.filter(item => item.status !== "past");
+    const soon = items.filter(item => item.status === "soon");
+    const past = items.filter(item => item.status === "past");
+    const pinned = items.filter(item => item.pinned);
+    const liveTiles = filter === "soon" ? soon : filter === "past" ? [] : current;
+    const pastRows = filter === "soon" ? [] : past;
+    one("#vipl-tiles").replaceChildren(...liveTiles.map(tile));
+    one("#vipl-tiles").hidden = liveTiles.length === 0;
+    pastSection.hidden = pastRows.length === 0;
+    pastSection.dataset.filter = filter;
+    one("[data-past-count]").textContent = "已到期 · " + pastRows.length + " 项";
+    one(".past-list").replaceChildren(...pastRows.map(tile));
+    one("#vipl-empty").hidden = Boolean(liveTiles.length || pastRows.length);
+    one("#vipl-empty").textContent = entries.length ? "这里还没有符合条件的会员。" : "添加第一条会员记录即可查看倒计时。";
+    all("[data-mini]").forEach(preview => {
+      preview.dataset.look = look;
+      preview.replaceChildren(...(enabled && pinned.length
+        ? pinned.map(widget)
+        : [el("span", "mini-empty", enabled ? "请选择要放到桌面的会员" : "组件已关闭")]));
+    });
+    all("[data-enable]").forEach(control => { control.checked = enabled; });
+    all("[data-choice-hint]").forEach(label => { label.textContent = "选择要放到桌面的会员（" + pinned.length + " / " + limit + "）"; });
+    all("[data-choices]").forEach(list => list.replaceChildren(...[...current, ...past].map(item => {
+      const row = el("label", "choose");
+      const check = el("input");
+      check.type = "checkbox";
+      check.dataset.choice = String(item.id);
+      check.checked = item.pinned;
+      check.disabled = !item.pinned && pinned.length >= limit;
+      check.addEventListener("change", () => {
+        entries.find(entry => entry.id === item.id).pinned = check.checked;
+        refreshDesktop();
+        list.querySelector('[data-choice="' + item.id + '"]').focus();
+        notify(item.name + (check.checked ? "已选入桌面" : "已移出桌面"));
+      });
+      row.append(check, el("span", "", item.name));
+      return row;
+    })));
+  }
+  function setScreen(view) {
+    if (view === activeView()) return;
+    one(".first-list")?.classList.remove("first-list");
+    const screens = all("[data-screen]");
+    screens.forEach(screen => {
+      screen.hidden = screen.dataset.screen !== view;
+      if (screen.hidden) motions.get(screen.querySelector("[data-view-content]"))?.cancel();
+    });
+    all("[data-view]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+    const shown = screens.find(screen => !screen.hidden).querySelector("[data-view-content]");
+    const forward = view === "desktop" ? 1 : -1;
+    reveal(shown, "switch-view", narrow() ? 0 : 9 * forward, narrow() ? 5 * forward : 0, timing.switchView, easing.out, .82);
+  }
+  function syncMode() {
+    const manual = field("mode").value === "manual";
+    const slot = one(manual ? "[data-start-manual]" : "[data-start-period]");
+    const startField = one("[data-start-field]");
+    if (startField.parentElement !== slot) slot.append(startField);
+    one("[data-manual]").hidden = !manual;
+    one("[data-period]").hidden = manual;
+    field("start").required = !manual;
+    field("end").required = manual;
+    field("end").disabled = !manual;
+    field("amount").required = !manual;
+    field("amount").disabled = manual;
+    field("unit").disabled = manual;
+    one("[data-start-label]").textContent = manual ? "开通日（选填）" : "开通日";
+    const estimate = addPeriod(field("start").value, Number(field("amount").value), field("unit").value);
+    one("[data-computed]").textContent = estimate ? "预计 " + dateLabel(estimate) + "到期" : "填写开通日和周期后计算";
+  }
+  function showError(text) {
+    one("[data-error]").textContent = text;
+    one("[data-error]").hidden = !text;
+  }
+  function recordFocus(id, showSaved = false) {
+    const row = id === null ? null : one('[data-entry-id="' + id + '"]');
+    if (!row || row.closest("[hidden],details:not([open])")) {
+      one("#vipl-add").focus({ preventScroll: true });
+      return;
+    }
+    row.focus({ preventScroll: true });
+    if (!showSaved) return;
+    const list = one(".mainpane");
+    const bounds = list.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    const adjustment = item.top < bounds.top ? item.top - bounds.top - 8 : Math.max(0, item.bottom - bounds.bottom + 52);
+    if (adjustment) list.scrollBy({ top: adjustment, behavior: playMotion() ? "smooth" : "instant" });
+  }
+  function closeEditor() {
+    const id = editingId;
+    editingId = null;
+    editorDialog.close();
+    recordFocus(id);
+  }
+  function edit(id = null) {
+    setScreen("dashboard");
+    editingId = id;
+    const item = entries.find(entry => entry.id === id);
+    form.reset();
+    showError("");
+    confirmDelete.hidden = true;
+    one(".editor-more").open = false;
+    one("[data-delete]").hidden = !item;
+    const info = item ? describe(item) : null;
+    const summary = one("[data-entry-meta]");
+    summary.hidden = info?.ratio == null;
+    summary.textContent = info?.ratio == null ? "" : "剩余 " + info.ratio + "%";
+    one("#vipl-editor-title").textContent = item ? "编辑会员" : "添加会员";
+    if (item) {
+      field("preset").value = item.preset;
+      field("memberName").value = item.name;
+      field("category").value = item.category;
+      field("mode").value = item.mode;
+      field("start").value = item.start;
+      field("end").value = describe(item).expiry;
+      field("amount").value = item.amount || 1;
+      field("unit").value = item.unit || "month";
+      field("pinned").checked = item.pinned;
+    }
+    syncMode();
+    editorDialog.showModal();
+    one("#vipl-editor .panel-body").scrollTop = 0;
+    field("memberName").focus({ preventScroll: true });
+  }
+  all("[data-view]").forEach(button => button.addEventListener("click", () => setScreen(button.dataset.view)));
+  function setFilter(value) {
+    filter = value;
+    filterControl.value = value;
+    pastSection.open = value === "past";
+  }
+  filterControl.addEventListener("change", () => {
+    const before = memberPositions();
+    setFilter(filterControl.value);
+    render();
+    settle(one(".mainpane"), "data-entry-id", before, "list", timing.reorder);
+  });
+  all("[data-enable]").forEach(control => control.addEventListener("change", () => {
+    enabled = control.checked;
+    refreshDesktop();
+    notify(enabled ? "桌面组件已启用" : "桌面组件已关闭");
+  }));
+  one("[data-open-preview]").addEventListener("click", () => previewDialog.showModal());
+  one("[data-close-preview]").addEventListener("click", () => previewDialog.close());
+  previewDialog.addEventListener("click", event => {
+    if (event.target !== previewDialog) return;
+    const box = previewDialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom) previewDialog.close();
+  });
+  one("#vipl-look").addEventListener("change", event => { look = event.target.value; render(); });
+  one("#vipl-add").addEventListener("click", () => edit());
+  all("[data-close-editor]").forEach(button => button.addEventListener("click", () => closeEditor()));
+  field("preset").addEventListener("change", () => {
+    const item = presets[field("preset").value];
+    if (item) {
+      field("memberName").value = item.name;
+      field("category").value = item.category;
+    }
+  });
+  ["mode", "start", "amount", "unit"].forEach(name => field(name).addEventListener("input", syncMode));
+  one("[data-delete]").addEventListener("click", () => {
+    confirmDelete.hidden = false;
+    one("[data-confirm-delete]").focus();
+  });
+  function cancelDelete() {
+    confirmDelete.hidden = true;
+    one("[data-delete]").focus();
+  }
+  one("[data-cancel-delete]").addEventListener("click", cancelDelete);
+  one("[data-confirm-delete]").addEventListener("click", () => {
+    const before = memberPositions();
+    entries = entries.filter(entry => entry.id !== editingId);
+    render();
+    closeEditor();
+    settle(one(".mainpane"), "data-entry-id", before, "list", timing.reorder);
+    notify("会员已删除 · 刷新会恢复示例", true);
+  });
+  editorDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    if (!confirmDelete.hidden) cancelDelete();
+    else closeEditor();
+  });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    saveMember();
+  });
+  function saveMember() {
+    showError("");
+    const item = {
+      id: editingId ?? nextId,
+      name: field("memberName").value.trim(),
+      preset: field("preset").value,
+      category: field("category").value,
+      mode: field("mode").value,
+      start: field("start").value,
+      end: field("end").value,
+      amount: Number(field("amount").value),
+      unit: field("unit").value,
+      pinned: field("pinned").checked
+    };
+    const updated = describe(item);
+    const expiry = updated.expiry;
+    if (!item.name) return showError("请输入会员名称。");
+    if (!expiry) return showError("请填写有效的到期日期或周期。");
+    if (item.start && expiry < item.start) return showError("到期日不能早于开通日。");
+    if (item.pinned && entries.filter(entry => entry.pinned && entry.id !== editingId).length >= limit) {
+      return showError("桌面已选满 3 张卡片，请先移除一张。");
+    }
+    const before = memberPositions();
+    const previous = entries.find(entry => entry.id === editingId);
+    const previousRatio = previous ? describe(previous).ratio : null;
+    if (editingId === null) {
+      entries.push(item);
+      nextId += 1;
+    } else entries = entries.map(entry => entry.id === editingId ? item : entry);
+    closeEditor();
+    setFilter("all");
+    if (updated.status === "past") pastSection.open = true;
+    render();
+    recordFocus(item.id, true);
+    settle(one(".mainpane"), "data-entry-id", before, "list", timing.reorder, item.id);
+    if (updated.days >= 0 && updated.ratio !== null && updated.ratio !== previousRatio) {
+      const fill = one('[data-entry-id="' + item.id + '"] .remaining-fill');
+      motion(fill, "remaining-progress", [
+        { transform: "scaleX(" + (previousRatio ?? 0) / 100 + ")" },
+        { transform: "scaleX(" + updated.ratio / 100 + ")" }
+      ], 180);
+    }
+    notify("已保存 " + item.name + " · 刷新会恢复示例", true);
+  }
+  one(".first-list").addEventListener("animationend", event => {
+    if (event.animationName === "dayward-list-ready") event.currentTarget.classList.remove("first-list");
+  });
+  render();
+})();
+</script>
+
+
+
+
+
+
+
+
+</body>
+</html>

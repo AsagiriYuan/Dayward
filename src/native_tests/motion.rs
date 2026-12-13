@@ -1,0 +1,181 @@
+//! Optional native motion regression and frame export, using native_flow's isolated store.
+use super::*;
+use std::{fs::File, io::Write, path::PathBuf, time::Duration};
+
+pub(super) fn seed() {
+    let mut data = store::load().unwrap();
+    data.appearance = 0;
+    data.frosted_board = false;
+    for (i, (name, days)) in [
+        ("夸克网盘", 9),
+        ("哔哩哔哩大会员", 19),
+        ("网易云音乐", -3),
+        ("私人阅读计划", -1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let end = today() + chrono::Duration::days(days);
+        data.members.push(store::Member {
+            id: i as u64 + 1,
+            name: name.into(),
+            start: Some(end - chrono::Days::new(30)),
+            end,
+            icon: String::new(),
+            platform: None,
+            pinned: i == 0,
+            period: None,
+            reminded_days: vec![],
+        });
+    }
+    store::save(&data).unwrap();
+}
+
+pub(super) fn start(ui: &Board, dir: PathBuf) {
+    ui.global::<Theme>().set_reduce_motion(false);
+    ui.window().set_size(slint::LogicalSize::new(780., 570.));
+    let output = File::create(dir.join("frames.rgba")).unwrap();
+    let ui = ui.clone_strong();
+    slint::Timer::single_shot(Duration::from_millis(130), move || frame(ui, output, 0));
+}
+
+fn frame(ui: Board, mut output: File, n: u32) {
+    use slint::platform::{Key, WindowEvent};
+    let click = |x, y| board_click(&ui, x, y);
+    let window = ui.window();
+    let key = |code: Key| {
+        window.dispatch_event(WindowEvent::KeyPressed { text: code.into() });
+        window.dispatch_event(WindowEvent::KeyReleased { text: code.into() });
+    };
+    let size = window.size().to_logical(window.scale_factor());
+    assert!((size.width - 780.).abs() < 1. && (size.height - 570.).abs() < 1.);
+    match n {
+        0 => eprintln!("Frame size {:?}", window.size()),
+        18 | 43 => click(91., 360.),
+        31 => assert!(ui.get_show_expired()),
+        53 => assert!(!ui.get_show_expired()),
+        57 => click(517., 101.),
+        75 => click(432., 101.),
+        93 => click(310., 30.),
+        94 => assert!(ui.get_travel() > 0. && ui.get_travel() < 1.),
+        99 => click(190., 248.),
+        104 => {
+            assert_eq!(ui.get_desktop_count(), 2);
+            click(190., 248.);
+        }
+        109 => {
+            assert_eq!(ui.get_desktop_count(), 1);
+            assert!(ui.get_desktop_view());
+            click(710., 101.);
+        }
+        134 => click(210., 30.),
+        149 => click(150., 203.),
+        166 => {
+            assert!(ui.get_editing());
+            click(653., 323.);
+        }
+        183 => click(671., 416.),
+        196 => click(654., 323.),
+        208 => click(83., 519.),
+        226 => {
+            assert!(ui.get_more_options());
+            key(Key::Escape);
+        }
+        237 => assert!(!ui.get_more_options()),
+        240 => click(690., 519.),
+        241 | 355 | 423 => assert!(ui.get_rest() > 0. && ui.get_rest() < 1.),
+        264 => {
+            assert!(!ui.get_editing());
+            ui.set_scheme(1);
+        }
+        282 => click(91., 360.),
+        297 => click(91., 360.),
+        299 => click(91., 360.),
+        314 => {
+            assert!(ui.get_show_expired());
+            assert_eq!(ui.get_rest(), 0.);
+            ui.set_show_expired(false);
+        }
+        326 => click(694., 102.),
+        337 => ui.set_member_name("ChatGPT Plus".into()),
+        343 => {
+            ui.set_has_start(true);
+            ui.set_start(parts(today() - chrono::Days::new(8)));
+            ui.set_end(parts(today() + chrono::Days::new(12)));
+        }
+        354 => click(686., 520.),
+        380 => {
+            assert_eq!(ui.get_rows().row_count(), 3);
+            key(Key::Return);
+        }
+        393 => {
+            assert!(ui.get_editing());
+            assert_eq!(ui.get_member_name(), "ChatGPT Plus");
+            ui.set_more_options(true);
+        }
+        407 => click(671., 476.),
+        422 => {
+            assert!(ui.get_confirming());
+            click(671., 476.);
+        }
+        444 => {
+            assert_eq!(ui.get_rows().row_count(), 2);
+            ui.global::<Theme>().set_reduce_motion(true);
+            ui.set_desktop_view(true);
+            ui.set_style_view(true);
+            window.take_snapshot().unwrap();
+            assert_eq!((ui.get_lift(), ui.get_travel()), (0., 0.));
+            ui.set_desktop_view(false);
+            ui.set_style_view(false);
+            window.set_size(slint::LogicalSize::new(530., 455.));
+            slint::Timer::single_shot(Duration::from_millis(100), move || check_long_list(ui));
+            return;
+        }
+        _ => {}
+    }
+    let pixels = window.take_snapshot().unwrap();
+    output.write_all(pixels.as_bytes()).unwrap();
+    slint::Timer::single_shot(Duration::from_millis(29), move || frame(ui, output, n + 1));
+}
+
+fn check_long_list(ui: Board) {
+    let dir = PathBuf::from(std::env::var_os("DAYWARD_MOTION_CAPTURE").unwrap());
+    let snap = |name: &str| {
+        let pixels = ui.window().take_snapshot().unwrap();
+        image::save_buffer(
+            dir.join(name),
+            pixels.as_bytes(),
+            pixels.width(),
+            pixels.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    };
+    snap("compact.png");
+    for index in 1..=7 {
+        ui.invoke_create();
+        ui.set_member_name(format!("长列表测试 {index}").into());
+        ui.set_end(parts(today() + chrono::Days::new(20 + index)));
+        ui.invoke_commit();
+        assert!(!ui.get_editing());
+    }
+    snap("before-focus.png");
+    slint::Timer::single_shot(Duration::from_millis(240), move || {
+        let pixels = ui.window().take_snapshot().unwrap();
+        image::save_buffer(
+            dir.join("after-focus.png"),
+            pixels.as_bytes(),
+            pixels.width(),
+            pixels.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: slint::platform::Key::Return.into(),
+            });
+        assert_eq!(ui.get_member_name(), "长列表测试 7");
+        assert!(ui.get_editing());
+        slint::quit_event_loop().unwrap();
+    });
+}

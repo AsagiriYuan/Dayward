@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 112" width="320" height="112">
+  <!-- Tonal paper layers. The window supplies the ink and moving sun. -->
+  <defs>
+    <linearGradient id="mist">
+      <stop stop-opacity="0"/><stop offset=".24" stop-opacity=".95"/>
+      <stop offset=".68"/><stop offset="1" stop-opacity="0"/>
+    </linearGradient>
+    <path id="fir" d="M0 0 -2.2 6 -1 5.5 -3.7 10 -1.8 9.4 -5 15 -1 14.3 -1 18H1V14L5 15 1.8 9.4 3.8 10 1 5.5 2.2 6Z"/>
+  </defs>
+  <g fill="url(#mist)">
+    <path opacity=".125" d="M0 63Q28 61 48 50T92 51Q120 60 148 70T218 48Q246 21 270 43T320 62V81H0Z"/>
+    <path opacity=".16" d="M0 68Q22 59 40 63T74 57Q107 38 122 55T168 74Q196 75 211 61T261 57Q292 64 320 56V82H0Z"/>
+    <path opacity=".24" d="M0 72Q35 51 65 61C92 71 104 60 128 72Q140 78 179 77Q204 76 228 62T268 61Q288 67 320 54V82L217 84 173 82 100 86 0 83Z"/>
+    <path opacity=".34" d="M0 71C33 60 47 64 67 72C89 81 100 70 124 80L152 87Q89 93 0 88ZM186 86Q209 84 234 74Q265 64 290 69T320 71V91Z"/>
+    <path opacity=".51" d="M0 76Q31 73 50 81T88 87L125 94Q74 101 0 95ZM209 93Q243 90 259 81T320 76V96Q270 99 209 93Z"/>
+  </g>
+  <g opacity=".36">
+    <use href="#fir" transform="translate(77 69) scale(.68)"/>
+    <use href="#fir" transform="translate(82 65) scale(.88)"/>
+    <use href="#fir" transform="translate(87 72) scale(.55)"/>
+    <use href="#fir" transform="translate(237 64) scale(.72)"/>
+    <use href="#fir" transform="translate(244 57) scale(1)"/>
+    <use href="#fir" transform="translate(251 63) scale(.65)"/>
+  </g>
+  <g fill="none" stroke="black" stroke-linecap="round">
+    <path opacity=".24" d="M109 90h16m7 0h20m35 0h27m-86 7h11m14 4h25m5-4h14m-40-3h10m9-8h13m-33 0h6"/>
+    <path opacity=".72" stroke-width="1.3" d="M93 34q5 0 7 3 0-4 5-6m3-6q3-1 5 2 1-3 4-4m86 14q3-1 5 2 1-4 5-4"/>
+    <path opacity=".25" d="M139 46h19m-36 4h13m68 0h26m-17-4h7"/>
+  </g>
+</svg>

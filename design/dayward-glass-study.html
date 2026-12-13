@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循日 · 桌面卡模糊试验</title>
+<style>
+:root{font:15px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light dark}
+*{box-sizing:border-box}
+body{--page:#eeeee9;--surface:#fcfbf7;--ink:#26342c;--muted:#536158;--line:#d9ddd4;--selected:#deeadf;--accent:#365947;margin:0;background:var(--page);color:var(--ink);color-scheme:light}
+body[data-theme=dark]{--page:#1b211e;--surface:#252c28;--ink:#eaf0e9;--muted:#b9c5bc;--line:#404b43;--selected:#33493d;--accent:#bbdcc2;color-scheme:dark}
+main{max-width:1090px;margin:auto;padding:clamp(20px,5vw,64px) clamp(16px,3vw,36px)}
+.brand{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:650;margin-bottom:12px}
+.brand img{display:block;width:26px;height:26px}
+h1{margin:0;font-size:clamp(27px,4vw,40px);letter-spacing:-.035em;line-height:1.2}
+.intro{margin:10px 0 22px;color:var(--muted)}
+form{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 15px}
+fieldset{border:0;margin:0;padding:0;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+legend{padding:0;font-size:12px;color:var(--muted)}
+button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:8px;min-height:34px;padding:4px 11px;cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{background:var(--selected);color:var(--accent);font-weight:650}
+button:hover{border-color:var(--line)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.range{flex:1 1 185px;max-width:270px}
+.range input{flex:1;min-width:85px;accent-color:var(--accent)}
+output{min-width:44px;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+.comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:18px}
+.sample{min-width:0;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.wall{aspect-ratio:4/3;position:relative;isolation:isolate;display:grid;place-items:center;background:#34493e var(--wall) center/100% 100%;overflow:hidden}
+.card{width:min(79%,236px);padding:15px 17px 14px;border-radius:18px;position:relative;isolation:isolate;color:var(--fg);background-image:linear-gradient(var(--tint),var(--tint)),var(--blurred);background-size:100% 100%,var(--wall-width) var(--wall-height);background-position:0 0,center;background-repeat:no-repeat;box-shadow:0 9px 22px #0002,inset 0 0 0 1px #fff4}
+.member{font-weight:650;font-size:14px}
+.days{font-size:33px;font-weight:650;line-height:1.15;letter-spacing:-.04em;margin:6px 0}
+.days small{font-size:14px;font-weight:550;letter-spacing:0}
+.details{display:flex;justify-content:space-between;gap:4px 7px;flex-wrap:wrap;color:var(--hint-ink);font-size:11px;font-weight:550}
+.track{height:4px;margin-top:9px;border-radius:3px;background:var(--meter-track);overflow:hidden}
+.track span{display:block;width:30%;height:100%;border-radius:inherit;background:var(--meter)}
+.caption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:13px 14px}
+.caption strong{font-size:14px}
+.caption small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.caption small[data-pass="false"]{color:var(--warn)}
+footer{margin-top:14px;color:var(--muted);font-size:12px}
+@media(max-width:740px){.comparison{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}
+@media(max-width:490px){form{gap:10px 15px}.wall{aspect-ratio:16/9}.card{width:min(73%,236px)}}
+</style>
+</head>
+<body>
+<main>
+<div class="brand"><img src="icons/dayward-app-64.png" alt="">循日 Dayward</div>
+<h1>桌面卡模糊试验</h1>
+<p class="intro">同一张卡片。换背景或拖动模糊强度，比较三档底色。</p>
+<form>
+  <fieldset id="wall-control">
+    <legend>壁纸</legend>
+    <button type="button" data-wall="contrast" aria-pressed="true">高反差</button>
+    <button type="button" data-wall="bright" aria-pressed="false">明亮</button>
+    <button type="button" data-wall="dark" aria-pressed="false">暗色</button>
+  </fieldset>
+  <fieldset id="mode-control">
+    <legend>主题</legend>
+    <button type="button" data-mode="light" aria-pressed="true">浅色</button>
+    <button type="button" data-mode="dark" aria-pressed="false">深色</button>
+  </fieldset>
+  <fieldset class="range">
+    <legend><label for="blur">高斯模糊</label></legend>
+    <input type="range" id="blur" min="0" max="24" value="12">
+    <output id="blur-value" for="blur">12 px</output>
+  </fieldset>
+</form>
+<div id="comparison" class="comparison" aria-label="三档底色对照"></div>
+<footer>对比值按合成背景在卡片区域的最不利像素估算，针对日期和百分比小字。参考目标为 4.5:1。</footer>
+<template id="sample">
+<article class="sample">
+  <div class="wall">
+    <div class="card">
+      <div class="member">夸克网盘</div>
+      <div class="days">9 <small>天</small></div>
+      <div class="details"><span>12 月 19 日到期</span><span>剩余 30%</span></div>
+      <div class="track" aria-hidden="true"><span></span></div>
+    </div>
+  </div>
+  <div class="caption"><strong></strong><small></small></div>
+</article>
+</template>
+<script>
+const modes = {
+  light: {tint:[252,251,247], text:[44,59,50],muted:[80,92,83],track:"#cbd6ca",meter:"#426650",warn:"#8b451e"},
+  dark: {tint:[34,39,36],text:[241,246,242],muted:[192,204,194],track:"#596961",meter:"#afccb5",warn:"#f4b482"}
+};
+const source = Object.assign(document.createElement("canvas"), {width:640,height:480});
+const blurred = source.cloneNode();
+const slider = document.querySelector("#blur");
+const readout = document.querySelector("#blur-value");
+const grid = document.querySelector("#comparison");
+const cards = [[.70,"轻薄"],[.86,"均衡"],[.95,"厚底"]].map(([alpha,label])=>{
+  const panel = document.querySelector("#sample").content.firstElementChild.cloneNode(true);
+  const caption = panel.querySelector(".caption strong");
+  caption.textContent = label + " · " + Math.round(alpha*100) + "%";
+  grid.append(panel);
+  return {alpha,wall:panel.querySelector(".wall"),card:panel.querySelector(".card"),result:panel.querySelector(".caption small")};
+});
+let theme="light";
+let wallpaper="contrast";
+let frame=0;
+function paint(ctx,style) {
+  const palettes = {
+    contrast:["#15332f","#101919","#c3dfcb","#f5d99a","#050a0c"],
+    bright:["#c0d9c2","#fdf7de","#fdfdf5","#f6c986","#e8efdc"],
+    dark:["#102527","#161922","#34635d","#769483","#070d10"]
+  };
+  const [base,shade,mint,glow,ink] = palettes[style];
+  const gradient=ctx.createLinearGradient(0,0,640,480);
+  gradient.addColorStop(0,base);gradient.addColorStop(.6,shade);gradient.addColorStop(1,ink);
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,640,480);
+  ctx.fillStyle=mint;
+  ctx.beginPath();ctx.moveTo(0,278);ctx.bezierCurveTo(120,343,300,13,545,-6);ctx.lineTo(640,0);
+  ctx.lineTo(640,134);ctx.bezierCurveTo(460,105,297,460,0,395);ctx.closePath();ctx.fill();
+  ctx.fillStyle=glow;ctx.beginPath();ctx.ellipse(445,196,103,104,-.22,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=base;ctx.beginPath();ctx.moveTo(0,479);ctx.bezierCurveTo(250,306,408,322,640,360);
+  ctx.lineTo(640,480);ctx.closePath();ctx.fill();
+  if(style==="contrast"){
+    ctx.save();ctx.translate(130,74);ctx.rotate(-.44);
+    for(let i=0;i<8;i++){ctx.fillStyle=i%2?"#f7f8f2":"#131c1a";ctx.fillRect(i*16,0,16,190);}
+    ctx.restore();
+  }
+}
+const rgb = values => "rgb("+values.join(",")+")";
+function luminance(values) {
+  const linear=values.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});
+  return linear[0]*.2126+linear[1]*.7152+linear[2]*.0722;
+}
+function render(){
+  frame=0;
+  const radius=Number(slider.value);
+  readout.value=radius+" px";
+  const ctx=source.getContext("2d");
+  paint(ctx,wallpaper);
+  const processed=blurred.getContext("2d",{willReadFrequently:true});
+  processed.clearRect(0,0,blurred.width,blurred.height);
+  processed.drawImage(source,0,0);
+  if(radius){
+    const pad=radius*2;
+    processed.filter="blur("+radius+"px)";
+    processed.drawImage(source,-pad,-pad,source.width+2*pad,source.height+2*pad);
+    processed.filter="none";
+  }
+  const rawURL='url("'+source.toDataURL("image/png")+'")';
+  const blurredURL='url("'+blurred.toDataURL("image/png")+'")';
+  const colors=modes[theme];
+  const foreground=luminance(colors.muted);
+  for(const {alpha,wall,card,result} of cards){
+    const x=Math.round((wall.clientWidth-card.clientWidth)/2*source.width/wall.clientWidth);
+    const y=Math.round((wall.clientHeight-card.clientHeight)/2*source.height/wall.clientHeight);
+    const pixels=processed.getImageData(x,y,source.width-2*x,source.height-2*y).data;
+    let minimum=Infinity;
+    for(let i=0;i<pixels.length;i+=4){
+      const bg=luminance(colors.tint.map((c,j)=>alpha*c+(1-alpha)*pixels[i+j]));
+      minimum=Math.min(minimum,(Math.max(bg,foreground)+.05)/(Math.min(bg,foreground)+.05));
+    }
+    wall.style.setProperty("--wall",rawURL);
+    wall.style.setProperty("--wall-width",wall.clientWidth+"px");
+    wall.style.setProperty("--wall-height",wall.clientHeight+"px");
+    card.style.setProperty("--blurred",blurredURL);
+    card.style.setProperty("--tint","rgba("+colors.tint.join(",")+","+alpha+")");
+    card.style.setProperty("--fg",rgb(colors.text));
+    card.style.setProperty("--hint-ink",rgb(colors.muted));
+    card.style.setProperty("--meter-track",colors.track);
+    card.style.setProperty("--meter",colors.meter);
+    result.style.setProperty("--warn",colors.warn);
+    result.dataset.pass=String(minimum>=4.5);
+    result.textContent=(minimum>=4.5?"":"偏低 · ")+minimum.toFixed(2)+":1";
+  }
+}
+function schedule(){if(!frame)frame=requestAnimationFrame(render);}
+for(const control of document.querySelectorAll("[data-wall],[data-mode]")){
+  control.addEventListener("click",()=>{
+    for(const peer of control.parentElement.querySelectorAll("button"))peer.setAttribute("aria-pressed",String(peer===control));
+    if(control.dataset.wall)wallpaper=control.dataset.wall;
+    else document.body.dataset.theme=theme=control.dataset.mode;
+    schedule();
+  });
+}
+slider.addEventListener("input",schedule);
+window.addEventListener("resize",schedule);
+render();
+</script>
+</body>
+</html>

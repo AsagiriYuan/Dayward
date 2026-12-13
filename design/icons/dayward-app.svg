@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <title>循日 · 纸日历</title>
+  <path fill="#174F41" d="M52 30H204Q238 30 238 64V164C238 215 211 242 160 242H52Q18 242 18 208V64Q18 30 52 30Z"/>
+  <path fill="#FFF9E9" d="M53 40H203Q228 40 228 65V143C228 182 175 226 139 226H53Q28 226 28 201V65Q28 40 53 40Z"/>
+  <path fill="#91CDA1" d="M139 226C160 226 164 201 169 183C175 161 218 176 228 143C228 189 189 226 139 226Z"/>
+  <path fill="none" stroke="#174F41" stroke-width="24" stroke-linecap="round" d="M80 24V58M176 24V58"/>
+  <path fill="none" stroke="#174F41" stroke-width="20" stroke-linecap="round" d="M79 110H177M79 153H134"/>
+</svg>
