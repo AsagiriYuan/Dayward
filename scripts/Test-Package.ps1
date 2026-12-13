@@ -10,7 +10,7 @@ $version = $meta.packages[0].version
 $name = "Dayward-v$version-windows-x64.zip"
 $file = Join-Path $OutputDirectory $name
 $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ((Get-Content -LiteralPath "$file.sha256" -Raw).Trim() -cne "$digest  $name") { throw 'Invalid SHA-256 sidecar' }
+if ((Get-Content -LiteralPath "$file.sha256" -Raw) -cne "$digest  $name`n") { throw 'Invalid SHA-256 sidecar or line ending' }
 $expected = @{
     'dayward.exe' = $Executable
     'LICENSE' = "$PSScriptRoot/../LICENSE"

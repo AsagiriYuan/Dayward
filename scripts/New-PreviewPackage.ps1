@@ -20,7 +20,8 @@ try {
     Compress-Archive -LiteralPath $exe,$guide,$license,$notices -DestinationPath $stagedZip -CompressionLevel Optimal
     Move-Item -LiteralPath $stagedZip -Destination $package -Force
     $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $([IO.Path]::GetFileName($package))" | Set-Content -LiteralPath "$package.sha256" -Encoding ascii
+    # The Windows build hands this file to sha256sum on the Linux release runner.
+    "$hash  $([IO.Path]::GetFileName($package))`n" | Set-Content -LiteralPath "$package.sha256" -Encoding ascii -NoNewline
     Get-Item -LiteralPath $package,"$package.sha256"
 } finally {
     if (Test-Path -LiteralPath $stagedZip) { Remove-Item -LiteralPath $stagedZip }
