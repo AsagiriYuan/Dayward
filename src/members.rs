@@ -54,6 +54,11 @@ fn member_row(source: usize, member: &Member, now: NaiveDate) -> Row {
 // Filtering must not rebuild the desktop model or restart wallpaper capture.
 pub(super) fn filter_rows(ui: &Board) {
     let all = ui.get_all_rows();
+    let picked = ui.get_picked_date();
+    if !picked.is_empty() {
+        ui.set_rows(ModelRc::new(all.filter(move |row| row.date == picked)));
+        return;
+    }
     let rows = match ui.get_filter() {
         0 => ModelRc::new(all.filter(|row| !row.expired)),
         1 => ModelRc::new(all.filter(|row| row.soon)),
@@ -98,6 +103,7 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
     crate::icons::update_options(ui, &rows);
     ui.set_all_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_expired_rows(ModelRc::new(ui.get_all_rows().filter(|row| row.expired)));
+    crate::journal::refresh(ui);
     filter_rows(ui);
     let count_changed = ui.get_desktop_count() != items.len() as i32;
     ui.set_desktop_count(items.len() as i32);

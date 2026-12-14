@@ -53,32 +53,32 @@ fn frame(ui: Board, mut output: File, n: u32) {
     assert!((size.width - 780.).abs() < 1. && (size.height - 570.).abs() < 1.);
     match n {
         0 => eprintln!("Frame size {:?}", window.size()),
-        18 | 43 => click(91., 360.),
+        18 | 43 => click(285., 368.),
         31 => assert!(ui.get_show_expired()),
         53 => assert!(!ui.get_show_expired()),
-        57 => click(517., 101.),
-        75 => click(432., 101.),
-        93 => click(310., 30.),
+        57 => click(320., 141.),
+        75 => click(245., 141.),
+        93 => click(90., 171.),
         94 => assert!(ui.get_travel() > 0. && ui.get_travel() < 1.),
-        99 => click(190., 248.),
+        99 => click(350., 183.),
         104 => {
             assert_eq!(ui.get_desktop_count(), 2);
-            click(190., 248.);
+            click(350., 183.);
         }
         109 => {
             assert_eq!(ui.get_desktop_count(), 1);
             assert!(ui.get_desktop_view());
-            click(710., 101.);
+            click(710., 38.);
         }
-        134 => click(210., 30.),
-        149 => click(150., 203.),
+        134 => click(91., 84.),
+        149 => click(365., 215.),
         166 => {
             assert!(ui.get_editing());
-            click(653., 323.);
+            click(650., 263.);
         }
-        183 => click(671., 416.),
-        196 => click(654., 323.),
-        208 => click(83., 519.),
+        183 => click(675., 345.),
+        196 => click(650., 263.),
+        208 => click(284., 526.),
         226 => {
             assert!(ui.get_more_options());
             key(Key::Escape);
@@ -90,15 +90,15 @@ fn frame(ui: Board, mut output: File, n: u32) {
             assert!(!ui.get_editing());
             ui.set_scheme(1);
         }
-        282 => click(91., 360.),
-        297 => click(91., 360.),
-        299 => click(91., 360.),
+        282 => click(285., 368.),
+        297 => click(285., 368.),
+        299 => click(285., 368.),
         314 => {
             assert!(ui.get_show_expired());
             assert_eq!(ui.get_rest(), 0.);
             ui.set_show_expired(false);
         }
-        326 => click(694., 102.),
+        326 => click(700., 138.),
         337 => ui.set_member_name("ChatGPT Plus".into()),
         343 => {
             ui.set_has_start(true);
@@ -115,10 +115,10 @@ fn frame(ui: Board, mut output: File, n: u32) {
             assert_eq!(ui.get_member_name(), "ChatGPT Plus");
             ui.set_more_options(true);
         }
-        407 => click(671., 476.),
+        407 => click(691., 484.),
         422 => {
             assert!(ui.get_confirming());
-            click(671., 476.);
+            click(691., 484.);
         }
         444 => {
             assert_eq!(ui.get_rows().row_count(), 2);

@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>循日 Dayward · 订阅手帐</title><link rel="icon" href="icons/dayward-app.svg">
+<style>
+:root{color-scheme:light;--paper:#fffdf7;--side:#f4f1e8;--ink:#2c3730;--sub:#706e61;--line:#e8e4d8;--pine:#345d4b;--btn:#355e4d;--on:white;--wash:#e1e8d9;--track:#e6e7dc;--bar:#79947b;--rust:#994b21;--apricot:#fbefdb;--honey:#ca7b3c;--field:#f7f5ed;--hover:#f7f5ed;--ease:cubic-bezier(.2,.75,.2,1);--serif:Georgia,"Songti SC","STZhongsong","SimSun",serif;--pad:clamp(24px,4vw,60px);--rail:clamp(208px,21vw,256px);--row:clamp(73px,10.3vh,104px)}
+:root[data-dark]{color-scheme:dark;--paper:#222723;--side:#1b201e;--ink:#f3f0e5;--sub:#b7baad;--line:#393f39;--pine:#b1cdb4;--btn:#bbd5b9;--on:#172921;--wash:#34473b;--track:#444d44;--bar:#9cb89c;--rust:#f4bd86;--apricot:#393125;--honey:#e8ad70;--field:#2c332e;--hover:#2c342e}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}body{background:var(--side);color:var(--ink);font:14px/1.5 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;min-height:34px;transition:background .16s,color .16s,transform .15s var(--ease)}
+button:active{transform:scale(.975)}button:hover{background:var(--hover)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+svg{flex:none;width:19px;height:19px;vertical-align:middle}img{display:block}small,.muted{font-size:13px;color:var(--sub)}
+#app{display:grid;grid-template-columns:var(--rail) 1fr;max-width:1440px;margin:auto;height:100dvh;background:var(--paper);overflow:hidden}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:5;opacity:.046;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='156' height='156'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='1' filter='url(%23g)'/%3E%3C/svg%3E")}
+aside{display:flex;flex-direction:column;gap:clamp(18px,3.6vh,42px);padding:clamp(22px,4.5vh,44px) 17px 22px;background:var(--side);border-right:1px solid var(--line);min-height:0}
+.brand{display:flex;align-items:center;padding-left:10px;gap:11px;white-space:nowrap;color:var(--pine)}
+.brand img{width:34px}.brand b{font:700 24px var(--serif);letter-spacing:1px}.brand em{font:italic 17px Georgia;align-self:end;margin:0 0 3px -6px}
+nav{display:grid;gap:6px}.nav{height:44px;justify-content:flex-start;gap:14px;padding:0 16px;color:var(--sub);font-weight:500;letter-spacing:.5px}
+.nav[aria-current=page]{color:var(--pine);font-weight:650;background:var(--wash)}
+#calendar{padding:0 5px;margin-top:1vh}.calhead,.foot,.headrow,.between{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.calhead{margin-bottom:12px;gap:1px}.calhead button,#calgrid button{font-size:13px;min-height:27px}.calhead button:first-child{font-weight:600;margin-right:auto;padding:0 4px}.icon{width:36px}.calhead .icon{width:26px}.calhead svg,.arrow{width:16px;height:16px}
+#calgrid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;text-align:center}
+#calgrid span{color:var(--sub);font-size:12px;padding-bottom:4px}
+#calgrid button{border-radius:50%;position:relative;justify-self:center;width:26px;height:26px;min-height:0;background:transparent;cursor:auto}
+#calgrid .today{color:var(--on);background:var(--btn)}#calgrid .marked{cursor:pointer;font-weight:650}#calgrid .marked:after{content:"";position:absolute;bottom:-1px;width:4px;height:4px;border-radius:50%;background:var(--bar)}
+#calgrid .due:after{background:var(--honey)}#calgrid .chosen,#calgrid .marked:hover{box-shadow:inset 0 0 0 1px var(--pine)}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}.foot .nav{flex:1}.foot .icon{color:var(--sub)}
+main{min-width:0;min-height:0;display:flex;flex-direction:column;padding:0 var(--pad)}
+header{position:relative;display:flex;align-items:center;height:clamp(134px,22vh,220px);flex:none}
+.art{position:absolute;right:-2%;width:62%;height:94%;object-fit:contain;object-position:right center;mix-blend-mode:multiply;pointer-events:none}
+.art{mask-image:linear-gradient(90deg,transparent,#000 9%,#000 93%,transparent)}
+.art.night{display:none;mix-blend-mode:screen}
+[data-dark] .art.night{display:block}[data-dark] .art.day{display:none}
+.heading{position:relative}h1{font:700 clamp(30px,3.3vw,42px)/1.25 var(--serif);color:var(--pine);letter-spacing:2px}
+.stamp{display:flex;gap:10px;align-items:center;margin-top:13px;font-size:13px;color:var(--sub);white-space:nowrap}
+.stamp:before{content:"";width:20px;height:1px;background:var(--honey)}
+.headrow{min-height:54px;padding-bottom:12px;flex:none;border-bottom:1px solid var(--line)}
+.primary{background:var(--btn);color:var(--on);font-weight:600;padding:0 18px;min-height:39px;gap:6px;letter-spacing:.5px}
+.primary:hover{background:color-mix(in srgb,var(--btn),var(--ink) 14%)}
+.tabs{display:flex;gap:clamp(12px,2.4vw,34px);align-self:stretch;position:relative}
+.tabs button{color:var(--sub);position:relative;gap:6px;white-space:nowrap;border-radius:0}
+.tabs button:hover,.tabs [aria-pressed=true]{color:var(--pine);background:none}.tabs [aria-pressed=true]{font-weight:650}
+.tabs button span{font:13px "Segoe UI",sans-serif}
+.tabs [aria-pressed=true]:after{content:"";position:absolute;background:var(--pine);height:2px;bottom:-13px;left:0;right:0;border-radius:3px;animation:stroke .24s var(--ease)}
+@keyframes stroke{from{transform:scaleX(.3);opacity:0}}
+#view{display:flex;min-height:0;flex:1;flex-direction:column}
+.scroll{min-height:0;overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:var(--track) transparent;margin:0 calc(-1 * var(--pad));padding:12px var(--pad) 18px;overscroll-behavior:contain}
+.item{width:100%;display:grid;grid-template-columns:minmax(145px,1.45fr) minmax(95px,.94fr) minmax(76px,.56fr) 16px;gap:clamp(14px,2vw,34px);text-align:left;justify-content:stretch;min-height:var(--row);position:relative;padding:0 clamp(10px,1.6vw,24px);border-radius:10px}
+.item+.item:not(.lead+.item):before{content:"";position:absolute;left:18px;right:18px;top:0;border-top:1px dashed var(--line)}
+.item.lead{min-height:calc(var(--row) + 12px);border-radius:14px;background:var(--apricot)}
+.lead:hover{background:color-mix(in srgb,var(--apricot),var(--honey) 8%)}
+.service{display:flex;align-items:center;gap:clamp(11px,1.5vw,20px);min-width:0;text-align:left}
+.badge{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;flex:none;color:var(--logo);background:color-mix(in srgb,var(--logo) 10%,#fffefa)}
+.badge svg{width:59%;height:59%;fill:currentColor}
+[data-dark] .badge{background:color-mix(in srgb,var(--logo) 21%,#242926);color:color-mix(in srgb,var(--logo) 50%,white)}
+.service>span:last-child{min-width:0}.service strong{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.service small{display:block;margin-top:3px;font-size:12.5px}
+.meter{display:flex;gap:10px;align-items:center;color:var(--sub);font-size:12px}
+.track{flex:1;height:4px;background:var(--track);border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--bar);border-radius:8px;transform-origin:left;animation:fill .61s var(--ease)}
+@keyframes fill{from{transform:scaleX(0)}}.meter>span{text-align:right;min-width:30px}
+.near .meter{color:var(--rust)}.near .track i{background:var(--honey)}.lead .track{background:color-mix(in srgb,var(--honey) 20%,var(--apricot))}
+.remain{color:var(--pine);text-align:right;white-space:nowrap;font-size:13px}
+.remain b{font:500 30px/1 Georgia,serif;letter-spacing:-.6px;margin-right:4px}
+.near .remain,.near .service small{color:var(--rust)}.lead .remain b{font-size:39px}.item .arrow{color:var(--sub);opacity:.72}
+.expired .remain{color:var(--sub)}.expired .badge{filter:grayscale(.75)}
+.ledgerline{min-height:clamp(58px,8.6vh,84px);display:flex;gap:11px;align-items:center;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
+.ledgerline b{font:600 21px Georgia;color:var(--ink)}.ledgerline button{margin-left:auto;padding:0 8px;color:var(--pine)}
+.ledgerline svg{width:17px}.empty{min-height:140px;display:grid;place-content:center;justify-items:center;gap:14px;line-height:2;color:var(--sub)}
+h2{font:700 23px var(--serif);color:var(--pine)}h3{font-size:15px;font-weight:600}
+#view .section{padding:22px 0;border-bottom:1px solid var(--line)}
+.stat{font:36px Georgia;color:var(--pine);margin-top:4px}
+.payrow{grid-template-columns:minmax(125px,1fr) minmax(90px,1fr) minmax(70px,.5fr) 16px}.sum{text-align:right;font:19px Georgia}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding-top:18px}
+.choice{display:flex;align-items:center;justify-content:space-between;padding:12px 6px;gap:8px;border-bottom:1px dashed var(--line);cursor:pointer}
+.choice .badge{width:34px;height:34px;border-radius:10px}.choice .service strong{font-size:14px}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--btn);flex:none;cursor:pointer}
+.preview{background:var(--wash);border-radius:16px;display:grid;align-items:center;justify-items:center;padding:24px 12px;min-height:295px;align-self:start}
+.widget{background:var(--paper);box-shadow:0 6px 24px #132c1714;width:min(100%,245px);border-radius:22px;padding:10px 19px}
+.widget section{padding:12px 0}.widget section+section{border-top:1px dashed var(--line)}.widget .service .badge{width:24px;height:24px;border-radius:7px}.widget .service strong{font-size:13px}.widget .service{gap:7px;flex:1}.widget .remain b{font-size:23px}.widget .meter{margin-top:5px}
+.setting{border-bottom:1px solid var(--line);padding:19px 0;display:flex;justify-content:space-between;align-items:center;gap:15px}
+.setting p{color:var(--sub);font-size:13px;margin-top:4px}
+select,input:not([type=checkbox]){border:1px solid var(--line);background:var(--field);border-radius:9px;padding:10px 12px;min-width:0}
+.danger{color:var(--rust);padding:0 12px}.plain{color:var(--pine);padding:0 12px}
+dialog{margin:auto 0 auto auto;width:min(440px,100%);height:100dvh;max-height:100%;max-width:100%;padding:0;border:0;color:var(--ink);background:var(--paper);box-shadow:-10px 0 64px #1418100f}
+dialog::backdrop{background:#1a281f3b}
+dialog[open]{animation:slide .24s var(--ease)}dialog[open]::backdrop{animation:fade .18s}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}}@keyframes fade{from{opacity:0}}
+form{display:flex;flex-direction:column;height:100%;padding:0 28px}
+form>.between{padding:22px 0 17px;border-bottom:1px solid var(--line)}
+.fields{flex:1;min-height:0;overflow:auto;padding:20px 2px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
+.fields label:not(.choice){display:grid;gap:7px;font-size:13px;color:var(--sub)}.fields input,.fields select{font-size:15px;color:var(--ink)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fields .choice{justify-content:flex-start;padding:0 0 16px}
+.actions{display:flex;gap:6px;align-items:center;padding:16px 0 22px;border-top:1px solid var(--line)}.actions .plain{margin-left:auto}
+#error{color:var(--rust);font-size:13px;margin-bottom:8px}.confirm{background:var(--apricot);padding:12px;border-radius:10px;line-height:1.8}
+#message{position:fixed;top:12px;left:50%;white-space:nowrap;transform:translateX(-50%);border-radius:12px;color:var(--paper);background:var(--ink);padding:10px 18px;pointer-events:none;z-index:8}
+[hidden]{display:none!important}
+@media(max-height:690px){:root{--row:70px}aside{padding:18px 14px 12px;gap:14px}#calendar{margin-top:0}#calgrid{row-gap:2px}.calhead{margin-bottom:4px}nav{gap:2px}.nav{height:39px}header{height:118px}.foot{padding-top:6px}.headrow{min-height:47px;padding-bottom:9px}.tabs [aria-pressed=true]:after{bottom:-10px}}
+@media(max-height:540px){#calendar{display:none}header{height:90px}.stamp{margin-top:5px}.heading h1{font-size:26px}}
+@media(max-width:930px){:root{--pad:23px;--rail:197px}.service strong{font-size:15px}.item{padding:0 12px;gap:12px}.badge{width:39px;height:39px}#calendar{padding:0}.tabs{gap:15px}.primary{padding:0 13px}.item .remain b{font-size:27px}.lead .remain b{font-size:33px}.art{width:57%}}
+@media(max-width:765px){:root{--rail:64px;--pad:20px}aside{padding:20px 8px}.brand{padding:0;justify-content:center}.brand b,.brand em,.nav span,#calendar{display:none}.nav{padding:0;justify-content:center}.foot{flex-direction:column}.foot button{width:40px}.foot .nav{flex:auto}.grid{gap:12px}}
+@media(max-width:580px){:root{--pad:15px;--row:76px}#app{display:flex;flex-direction:column-reverse}aside{padding:6px 12px 8px;flex-direction:row;gap:0;border-top:1px solid var(--line)}.brand,.foot .icon{display:none}nav,.foot{display:flex;align-items:center;margin:0;flex:3;gap:2px;padding:0;border:0}.foot{flex:1}.foot .nav,nav .nav{flex:1;flex-direction:column;gap:2px;min-height:47px;font-size:11px}.nav span{display:inline}main{flex:1}header{height:105px}.stamp{font-size:11px;gap:4px;margin-top:6px}.stamp:before{display:none}h1{font-size:24px}.art{width:52%;right:-6px}.tabs{gap:12px;font-size:13px}.tabs button span{display:none}.primary{font-size:13px;padding:0 11px;min-height:36px}.item{grid-template-columns:1fr auto;gap:5px 12px;min-height:85px;padding:10px 13px}.item .arrow{display:none}.service small{font-size:12px}.meter{grid-row:2;grid-column:1/-1;margin-left:50px;font-size:11px;line-height:1}.item:not(:has(.meter)){grid-template-rows:1fr}.item .remain{grid-column:2;grid-row:1}.service strong{font-size:14px}.grid{grid-template-columns:1fr}.ledgerline{gap:6px;font-size:12px}.ledgerline b{font-size:17px}.ledgerline>svg{display:none}.setting{flex-wrap:wrap}form{padding:0 18px}.pair{grid-template-columns:repeat(auto-fit,minmax(142px,1fr))}.item .remain b{font-size:25px}.lead .remain b{font-size:28px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:root[data-still] *{animation:none!important;transition:none!important}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+.brand{padding-left:7px;gap:9px}.brand b{font-size:22px}.brand em{font-size:15px;margin-left:-4px}.brand img{width:31px}
+.choice .service strong,.widget .service strong{font-weight:400}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.preview{min-width:0}.widget{min-width:0}
+.setting button{flex:none}
+@media(min-width:766px) and (min-height:691px){:root{--row:clamp(62px,calc((69.4vh - 98px)/6),108px)}}
+@media(min-width:581px) and (max-height:690px){:root{--row:clamp(66px,calc((100vh - 268px)/4),94px)}}
+@media(max-width:580px){.grid{grid-template-columns:minmax(0,1fr)}.item>.arrow,.placeholder{display:none}}
+@media(min-width:766px) and (max-width:960px){.brand b{font-size:21px}.brand img{width:28px}.brand em{font-size:14px}.nav{gap:11px}}
+@media(min-height:541px) and (max-height:601px){#calgrid{row-gap:0}#calgrid button{width:24px;height:24px}}
+@media(max-width:580px) and (max-height:500px){header{height:87px}.stamp{margin-top:5px}.item,.item.lead{min-height:clamp(81px,calc((100dvh - 262px)/2),112px)}.ledgerline{min-height:52px}}
+input[type=checkbox]{appearance:none;width:19px;height:19px;border:1.4px solid var(--sub);border-radius:6px;background:var(--paper);display:grid;place-items:center;transition:background .18s}
+input[type=checkbox]:checked{background:var(--btn);border-color:var(--btn)}
+input[type=checkbox]:checked:after{content:"";width:8px;height:4px;border-left:2px solid var(--on);border-bottom:2px solid var(--on);transform:translateY(-1px) rotate(-45deg)}
+input[type=checkbox]:focus-visible{outline-offset:3px}
+@media(forced-colors:active){input[type=checkbox]{appearance:auto}}
+.term{display:flex;align-items:center;gap:6px}.term button{font-size:13px;padding:0 12px;background:var(--field);color:var(--pine)}
+.term button[aria-pressed=true]{background:var(--wash);font-weight:600}
+#renew{margin-left:auto;background:var(--wash);font-size:13px}
+#renew svg{width:16px}
+.sheet-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px dashed var(--line);padding:8px 0 16px}
+.sheet-row b{font:19px Georgia;color:var(--pine)}
+@media(max-height:610px){.fields{gap:12px;padding-top:14px}form>.between{padding:13px 0}.actions{padding:10px 0 13px}.fields input:not([type=checkbox]),.fields select{padding:8px 10px}}
+@media(max-width:410px){.actions button{padding:0 9px}.actions{gap:3px}}
+</style></head>
+<body>
+<div id="app"><aside>
+<div class="brand"><img src="icons/dayward-app.svg" alt=""><b>循日</b><em>Dayward</em></div>
+<nav id="nav" aria-label="主导航"></nav>
+<div id="calendar" aria-label="到期月历"></div><div class="foot" id="foot"></div>
+</aside>
+<main><header><div class="heading"><h1 id="title"></h1><div class="stamp" id="stamp"></div></div><img class="art day" alt="" src="dayward-meadow.png"><img class="art night" alt="" src="dayward-night.png"></header>
+<div id="view"></div></main></div>
+<dialog id="sheet" aria-labelledby="formtitle"></dialog>
+<div id="message" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s), page=$('#view'), sheet=$('#sheet'),html=document.documentElement
+const shapes={
+book:'M12 6C9 4 6 4 2 5v14q6-2 10 1 4-3 10-1V5q-6-1-10 1v14',
+wallet:'M4 7h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V7a2 2 0 0 1 2-2l13-3v5M21 11h-5a2.5 2.5 0 1 0 0 5h5m-5-2.5h.1',
+screen:'M4 3.5h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2v-9q0-2 2-2M12 16.5V21m-4 0h8',
+settings:'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M11 4a2 2 0 1 1 0 4 2 2 0 1 1 0-4M16 10a2 2 0 1 1 0 4 2 2 0 1 1 0-4M8 16a2 2 0 1 1 0 4 2 2 0 1 1 0-4',
+moon:'M20.5 14.4A9 9 0 0 1 9.6 3.5a9 9 0 1 0 10.9 10.9Z',sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10',
+right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',plus:'M12 4v16M4 12h16',x:'M5 5l14 14M5 19 19 5',
+arrow:'M4 12h16m-6-6 6 6-6 6'}
+const icon=k=>'<svg class="'+(k=='right'?'arrow':'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+shapes[k]+'"/></svg>'
+const art={"icloud":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>iCloud</title><path d=\"M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z\"/></svg>","spotify":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Spotify</title><path d=\"M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z\"/></svg>","openai":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>OpenAI</title><path d=\"M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z\"/></svg>","quark":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill-rule=\"evenodd\" d=\"M12 1.2a10.8 10.8 0 1 0 0 21.6 10.8 10.8 0 1 0 0-21.6Zm0 4.7a6.1 6.1 0 1 0 0 12.2 6.1 6.1 0 1 0 0-12.2Z\"/><path d=\"M12 12.1c2.3-2.3 6.2-1.6 8.2 1.7 1.9 3.4 1.2 6.7 2.1 8.6-4.1-1.4-6-4.6-6.9-6.6-.9-1.9-2-2.7-3.4-3.7Z\"/></svg>","youtube":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>YouTube</title><path d=\"M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z\"/></svg>","star":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M11 2.3q1-1.6 2 0l3 5.9 6.4 1q1.5.4.5 1.7l-4.7 4.6 1.1 6.2q.2 1.6-1.3.9l-6-3.1-6 3.1q-1.5.7-1.3-.9l1.1-6.2-4.7-4.6q-1-1.3.5-1.7l6.4-1Z\"/></svg>","applemusic":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Apple Music</title><path d=\"M23.994 6.124a9.23 9.23 0 00-.24-2.19c-.317-1.31-1.062-2.31-2.18-3.043a5.022 5.022 0 00-1.877-.726 10.496 10.496 0 00-1.564-.15c-.04-.003-.083-.01-.124-.013H5.986c-.152.01-.303.017-.455.026-.747.043-1.49.123-2.193.4-1.336.53-2.3 1.452-2.865 2.78-.192.448-.292.925-.363 1.408-.056.392-.088.785-.1 1.18 0 .032-.007.062-.01.093v12.223c.01.14.017.283.027.424.05.815.154 1.624.497 2.373.65 1.42 1.738 2.353 3.234 2.801.42.127.856.187 1.293.228.555.053 1.11.06 1.667.06h11.03a12.5 12.5 0 001.57-.1c.822-.106 1.596-.35 2.295-.81a5.046 5.046 0 001.88-2.207c.186-.42.293-.87.37-1.324.113-.675.138-1.358.137-2.04-.002-3.8 0-7.595-.003-11.393zm-6.423 3.99v5.712c0 .417-.058.827-.244 1.206-.29.59-.76.962-1.388 1.14-.35.1-.706.157-1.07.173-.95.045-1.773-.6-1.943-1.536a1.88 1.88 0 011.038-2.022c.323-.16.67-.25 1.018-.324.378-.082.758-.153 1.134-.24.274-.063.457-.23.51-.516a.904.904 0 00.02-.193c0-1.815 0-3.63-.002-5.443a.725.725 0 00-.026-.185c-.04-.15-.15-.243-.304-.234-.16.01-.318.035-.475.066-.76.15-1.52.303-2.28.456l-2.325.47-1.374.278c-.016.003-.032.01-.048.013-.277.077-.377.203-.39.49-.002.042 0 .086 0 .13-.002 2.602 0 5.204-.003 7.805 0 .42-.047.836-.215 1.227-.278.64-.77 1.04-1.434 1.233-.35.1-.71.16-1.075.172-.96.036-1.755-.6-1.92-1.544-.14-.812.23-1.685 1.154-2.075.357-.15.73-.232 1.108-.31.287-.06.575-.116.86-.177.383-.083.583-.323.6-.714v-.15c0-2.96 0-5.922.002-8.882 0-.123.013-.25.042-.37.07-.285.273-.448.546-.518.255-.066.515-.112.774-.165.733-.15 1.466-.296 2.2-.444l2.27-.46c.67-.134 1.34-.27 2.01-.403.22-.043.442-.088.663-.106.31-.025.523.17.554.482.008.073.012.148.012.223.002 1.91.002 3.822 0 5.732z\"/></svg>","baidupan":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"black\" stroke-width=\"3.4\" stroke-linecap=\"round\" d=\"M12.3 5.7a5.9 5.9 0 0 0-8.6 8.1l4.7 4.7a4 4 0 0 0 5.7-5.6L11 9.8m.7 8.6a5.9 5.9 0 0 0 8.6-8.1l-4.7-4.7a4 4 0 0 0-5.7 5.6l3.1 3.1\"/></svg>","claude":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Claude</title><path d=\"m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z\"/></svg>","neteasecloudmusic":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>NetEase Cloud Music</title><path d=\"M13.046 9.388a3.919 3.919 0 0 0-.66.19c-.809.312-1.447.991-1.666 1.775a2.269 2.269 0 0 0-.074.81c.048.546.333 1.05.764 1.35a1.483 1.483 0 0 0 2.01-.286c.406-.531.355-1.183.24-1.636-.098-.387-.22-.816-.345-1.249a64.76 64.76 0 0 1-.269-.954zm-.82 10.07c-3.984 0-7.224-3.24-7.224-7.223 0-.98.226-3.02 1.884-4.822A7.188 7.188 0 0 1 9.502 5.6a.792.792 0 1 1 .587 1.472 5.619 5.619 0 0 0-2.795 2.462 5.538 5.538 0 0 0-.707 2.7 5.645 5.645 0 0 0 5.638 5.638c1.844 0 3.627-.953 4.542-2.428 1.042-1.68.772-3.931-.627-5.238a3.299 3.299 0 0 0-1.437-.777c.172.589.334 1.18.494 1.772.284 1.12.1 2.181-.519 2.989-.39.51-.956.888-1.592 1.064a3.038 3.038 0 0 1-2.58-.44 3.45 3.45 0 0 1-1.44-2.514c-.04-.467.002-.93.128-1.376.35-1.256 1.356-2.339 2.622-2.826a5.5 5.5 0 0 1 .823-.246l-.134-.505c-.37-1.371.25-2.579 1.547-3.007.329-.109.68-.145 1.025-.105.792.09 1.476.592 1.709 1.023.258.507-.096 1.153-.706 1.153a.788.788 0 0 1-.54-.213c-.088-.08-.163-.174-.259-.247a.825.825 0 0 0-.632-.166.807.807 0 0 0-.634.551c-.056.191-.031.406.02.595.07.256.159.597.217.82 1.11.098 2.162.54 2.97 1.296 1.974 1.844 2.35 4.886.892 7.233-1.197 1.93-3.509 3.177-5.889 3.177zM0 12c0 6.627 5.373 12 12 12s12-5.373 12-12S18.627 0 12 0 0 5.373 0 12Z\"/></svg>","bilibili":"<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Bilibili</title><path d=\"M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z\"/></svg>"}, labels={quark:'夸克网盘',bilibili:'哔哩哔哩大会员',openai:'ChatGPT Plus',neteasecloudmusic:'网易云音乐',icloud:'iCloud+',spotify:'Spotify',youtube:'YouTube Premium',applemusic:'Apple Music',claude:'Claude Pro',baidupan:'百度网盘',star:'自定义会员'}
+const tones={quark:'#4254d7',bilibili:'#d74876',openai:'#138367',neteasecloudmusic:'#d74a40',icloud:'#398bd0',spotify:'#22804c',youtube:'#d33a33',applemusic:'#de4662',claude:'#c46942',baidupan:'#337ccc',star:'#916737'}
+const escapeText=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))
+const pad=n=>('0'+n).slice(-2),iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
+const today=new Date(), now=iso(today), day=n=>iso(new Date(today.getFullYear(),today.getMonth(),today.getDate()+n)), days=(a,b=now)=>Math.round((Date.parse(a)-Date.parse(b))/86400000)
+const printDate=d=>(d.slice(0,4)==now.slice(0,4)?'':d.slice(0,4)+' 年 ')+Number(d.slice(5,7))+' 月 '+Number(d.slice(8))+' 日'
+const money=n=>(n/100).toFixed(2), total=m=>m.paid.reduce((s,n)=>s+n,0)+(m.fee??0)
+const seed=()=>({theme:'light',still:false,items:[['quark',3,30,1890],['bilibili',11,31,2500],['openai',18,30,14800],['neteasecloudmusic',26,31,880],['icloud',54,90,1800],['spotify',-5,31,2200]].map(([k,n,p,fee],i)=>({id:i+1,k,name:labels[k],end:day(n),start:day(n-p),fee,paid:i===0?[1890]:[],pinned:i===0||i===2}))})
+const storeKey='dayward.journal.prototype.v1'
+let data,storageOK=true
+try{data=JSON.parse(localStorage.getItem(storeKey))}catch{storageOK=false}
+if(!data?.items)data=seed()
+let section=0,filter=0,picked='',month=now.slice(0,7),last,toastTime
+const titles=['订阅手帐','消费账本','桌面组件','设置'],links=['会员看板','消费账本','桌面组件','设置'],glyph=['book','wallet','screen','settings']
+const current=()=>data.items.slice().sort((a,b)=>(days(a.end)<0)-(days(b.end)<0)||(days(a.end)<0?b.end.localeCompare(a.end):a.end.localeCompare(b.end)))
+const soon=m=>days(m.end)>=0&&days(m.end)<=14
+const darkMedia=matchMedia('(prefers-color-scheme:dark)'), stillMedia=matchMedia('(prefers-reduced-motion:reduce)')
+const dark=()=>data.theme==='dark'||(data.theme==='system'&&darkMedia.matches)||(data.theme==='clock'&&(new Date().getHours()>=19||new Date().getHours()<7))
+function theme(){html.toggleAttribute('data-dark',dark());html.toggleAttribute('data-still',data.still||stillMedia.matches)}
+function animate(el,frames,duration=190){if(el&&!data.still&&!stillMedia.matches)el.animate(frames,{duration,easing:'cubic-bezier(.22,.75,.25,1)'})}
+function save(){try{localStorage.setItem(storeKey,JSON.stringify(data));storageOK=true}catch{storageOK=false}}
+function toast(msg){$('#message').textContent=msg+(storageOK?'':' · 仅本页有效');$('#message').hidden=false;clearTimeout(toastTime);toastTime=setTimeout(()=>$('#message').hidden=true,2200)}
+function navigation(){
+ const link=i=>'<button data-page="'+i+'" class="nav" '+(section===i?'aria-current="page"':'')+' aria-label="'+links[i]+'" title="'+links[i]+'">'+icon(glyph[i])+'<span>'+links[i]+'</span></button>'
+ $('#nav').innerHTML=[0,1,2].map(link).join('')
+ $('#foot').innerHTML=link(3)+'<button class="icon" data-do="theme" aria-label="切换深浅主题" title="切换深浅主题">'+icon(dark()?'sun':'moon')+'</button>'
+ $('#title').textContent=titles[section]
+ $('#stamp').textContent=today.getFullYear()+' 年 '+printDate(now)+'　星期'+'日一二三四五六'[today.getDay()]
+}
+function calendar(){
+ const [y,m]=month.split('-').map(Number), first=(new Date(y,m-1,1).getDay()+6)%7, count=new Date(y,m,0).getDate()
+ let out='<div class="calhead"><button data-do="today" title="回到本月">'+y+' 年 '+m+' 月</button><button class="icon" data-shift="-1" aria-label="上个月">'+icon('left')+'</button><button class="icon" data-shift="1" aria-label="下个月">'+icon('right')+'</button></div><div id="calgrid">'+[...'一二三四五六日'].map(x=>'<span>'+x+'</span>').join('')+'<i></i>'.repeat(first)
+ for(let i=1;i<=count;i++){const d=month+'-'+pad(i),hits=data.items.filter(m=>m.end===d)
+ const desc=printDate(d)+(hits.length?'，'+hits.map(r=>r.name).join('、')+'到期':'')
+ out+='<button class="'+[d===now?'today':'',hits.length?'marked':'',hits.some(soon)?'due':'',d===picked?'chosen':''].join(' ')+'" '+(hits.length?'data-date="'+d+'"':'tabindex="-1" aria-disabled="true"')+' aria-label="'+escapeText(desc)+'" title="'+escapeText(desc)+'">'+i+'</button>'}
+ $('#calendar').innerHTML=out+'</div>'
+}
+function badge(k){return '<span class="badge" aria-hidden="true" style="--logo:'+tones[k]+'">'+art[k]+'</span>'}
+function service(m,detail){return '<span class="service">'+badge(m.k)+'<span><strong>'+escapeText(m.name)+'</strong>'+(detail?'<small>'+detail+'</small>':'')+'</span></span>'}
+function meter(p){return '<span class="meter" aria-label="剩余 '+p+'%"><span class="track"><i style="width:'+p+'%"></i></span><span>'+p+'%</span></span>'}
+function progress(m){let n=days(m.end),p=days(m.end,m.start);return n>=0&&m.start&&days(m.start)<=0&&p>0?meter(Math.round(100*n/p)):''}
+function remain(m){let n=days(m.end);return '<span class="remain">'+(n<0?'已到期':n===0?'今天到期':m.start&&days(m.start)>0?'未开通':'<b>'+n+'</b> 天')+'</span>'}
+const empty=t=>'<div class="empty">'+icon('book')+t+'</div>'
+const amount=()=>data.items.reduce((sum,m)=>sum+total(m),0)
+function board(){
+ const groups=[current(),current().filter(soon),current().filter(m=>days(m.end)<0)],rows=picked?current().filter(m=>m.end===picked):groups[filter]
+ const tabs=picked?'<button class="plain" data-do="clear">'+printDate(picked)+' 到期 '+icon('x')+'</button>':'<div class="tabs">'+['全部','即将到期','已到期'].map((s,i)=>'<button data-filter="'+i+'" aria-pressed="'+(filter===i)+'">'+s+'<span>'+groups[i].length+'</span></button>').join('')+'</div>'
+ const list=rows.map((m,i)=>'<button data-edit="'+m.id+'" class="item '+(soon(m)?'near '+(i===0?'lead':''):days(m.end)<0?'expired':'')+'">'+service(m,printDate(m.end)+(days(m.end)<0?' 到期':soon(m)&&days(m.end)>0?' · 即将到期':' 到期'))+(progress(m)||'<span class="placeholder" aria-hidden="true"></span>')+remain(m)+icon('right')+'</button>').join('')
+ page.innerHTML='<div class="headrow">'+tabs+'<button id="add" class="primary" data-do="add">'+icon('plus')+'添加会员</button></div><div class="scroll" id="list">'+(list||empty(data.items.length?'这段时间没有到期记录':'添加第一项会员，记下到期日'))+'</div><div class="ledgerline">'+icon('wallet')+'累计消费 <b>¥ '+money(amount())+'</b><button data-page="1">查看账本 '+icon('arrow')+'</button></div>'
+}
+function ledger(){
+ const list=current().filter(m=>m.fee!==null||m.paid.length).sort((a,b)=>total(b)-total(a)),sum=amount()
+ page.innerHTML='<div class="headrow"><h3>您在会员订阅上已经消费了 <span style="color:var(--pine)">'+money(sum)+' 元</span></h3><small>共 '+list.reduce((s,m)=>s+m.paid.length+Number(m.fee!==null),0)+' 笔</small></div><div class="scroll">'+(list.map(m=>'<button class="item payrow" data-edit="'+m.id+'">'+service(m,(m.paid.length+Number(m.fee!==null))+' 笔')+meter(sum?Math.round(total(m)*100/sum):0).replace('剩余','占比')+'<span class="sum">¥ '+money(total(m))+'</span>'+icon('right')+'</button>').join('')||empty('尚未记录实付金额'))+'</div>'
+}
+function receipts(id){
+ const m=data.items.find(a=>a.id===id)
+ last=document.activeElement
+ const line=(s,value)=>'<div class="sheet-row"><span>'+s+'</span><b>¥ '+money(value)+'</b></div>'
+ const rows=(m.fee===null?'':line('当期实付',m.fee))+m.paid.map((v,i)=>line('历史第 '+(i+1)+' 笔',v)).reverse().join('')
+ sheet.innerHTML='<form method="dialog"><div class="between"><h2 id="formtitle">消费明细</h2><button class="icon" aria-label="关闭" type="button" data-close>'+icon('x')+'</button></div><div class="fields">'+service(m,'累计 ¥ '+money(total(m)))+rows+'</div><div class="actions"><button type="button" class="plain" data-close>关闭</button><button type="button" class="primary" id="profile">编辑会员</button></div></form>'
+ $('#profile').onclick=()=>{edit(id);$('#renew').focus()}
+ sheet.showModal()
+}
+function widget(){
+ let selected=current().filter(m=>m.pinned)
+ page.innerHTML='<div class="headrow"><h3>选择桌面卡</h3><small>已选 '+selected.length+' / 3</small></div><div class="scroll"><div class="grid"><div>'+(current().map(m=>'<label class="choice">'+service(m)+'<input type="checkbox" data-pin="'+m.id+'" '+(m.pinned?'checked':'')+'></label>').join('')||empty('先在看板添加会员'))+'</div><div class="preview">'+(selected.length?'<div class="widget">'+selected.map(m=>'<section class="'+(soon(m)?'near':'')+'"><div class="between">'+service(m)+remain(m)+'</div>'+progress(m)+'</section>').join('')+'</div>':'<small>勾选会员预览桌面卡</small>')+'</div></div></div>'
+}
+function settings(){
+ page.innerHTML='<div class="scroll"><label class="setting"><div><h3>软件主题</h3><p>跟随时间时，晚上 7 点到早上 7 点使用深色。</p></div><select id="theme" aria-label="软件主题">'+['浅色','深色','跟随系统','跟随时间'].map((n,i)=>'<option value="'+['light','dark','system','clock'][i]+'">'+n+'</option>').join('')+'</select></label><label class="setting"><div><h3>减少动态效果</h3><p>系统开启此选项时，循日也会停用动画。</p></div><input type="checkbox" id="still" '+(data.still?'checked':'')+'></label><div class="setting"><div><h3>预览数据</h3><p>仅保存在此浏览器，不读取或修改原生版存档。</p></div><button class="danger" data-do="reset">恢复示例</button></div></div>'
+ $('#theme').value=data.theme
+}
+function draw(move=false){theme();navigation();calendar();[board,ledger,widget,settings][section]();if(move)animate(page,[{opacity:.45,transform:'translateY(6px)'},{opacity:1,transform:'none'}],175)}
+function applyTheme(t){data.theme=t;save();const update=()=>{theme();navigation();if($('#theme'))$('#theme').value=t}
+ if(!stillMedia.matches&&!data.still&&document.startViewTransition)document.startViewTransition(update);else update()}
+function addMonths(s,n){
+ const [y,m,d]=s.split('-').map(Number)
+ return iso(new Date(y,m-1+n,Math.min(d,new Date(y,m+n,0).getDate())))
+}
+function edit(id,renew=false){
+ const m=data.items.find(r=>r.id===id),base=m||{k:'star',name:'',start:'',end:addMonths(now,1),fee:null,pinned:false}
+ if(!sheet.open)last=document.activeElement
+ const input=(name,label,value,type='text',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+escapeText(value)+'" '+attrs+'></label>'
+ const from=base.end>now?base.end:now
+ const terms='<div class="term">'+[1,3,12].map(n=>'<button type="button" data-months="'+n+'" aria-pressed="'+(n===1)+'">'+(n===12?'1 年':n+' 个月')+'</button>').join('')+'</div>'
+ let inner=renew?service(m,'当前到期日为 '+printDate(m.end))+terms+input('end','续费后到期日',addMonths(from,1),'date','required'):'<label>会员平台<select name="platform">'+Object.keys(labels).map(k=>'<option value="'+k+'" '+(base.k===k?'selected':'')+'>'+labels[k]+'</option>').join('')+'</select></label>'+input('name','会员名称',base.name,'text','required maxlength="80" placeholder="填写名称或选择平台"')+'<div class="pair">'+input('start','开通日（选填）',base.start,'date')+input('end','到期日',base.end,'date','required')+'</div>'
+ inner+=input('fee',renew?'续费实付（元，选填）':'当期实付（元，选填）',renew||base.fee===null?'':money(base.fee),'text','inputmode="decimal" placeholder="0.00"')
+ if(!renew)inner+='<label class="choice"><input type="checkbox" name="pinned" '+(base.pinned?'checked':'')+'>显示在桌面卡</label>'
+ const renewLink=m&&!renew?'<button type="button" id="renew" class="plain">快捷续费 '+icon('arrow')+'</button>':''
+ sheet.innerHTML='<form><div class="between"><h2 id="formtitle">'+(renew?'快捷续费':m?'会员资料':'添加会员')+'</h2>'+renewLink+'<button class="icon" type="button" data-close aria-label="关闭">'+icon('x')+'</button></div><div class="fields">'+inner+'</div><p id="error" role="alert"></p><div class="actions">'+(m&&!renew?'<button class="danger" type="button" id="remove">删除</button>':'')+'<button class="plain" type="button" data-close>取消</button><button class="primary">'+(renew?'确认续费':'保存会员')+'</button></div></form>'
+ const f=sheet.querySelector('form'),fields=f.elements
+ if(!sheet.open)sheet.showModal()
+ if(renew){
+  const presets=[...f.querySelectorAll('[data-months]')]
+  const mark=target=>presets.forEach(b=>b.setAttribute('aria-pressed',String(b===target)))
+  presets.forEach(b=>b.onclick=()=>{fields.end.value=addMonths(from,+b.dataset.months);mark(b);toastForm('')})
+  fields.end.oninput=()=>mark(null)
+  fields.fee.focus()
+ }
+ if(!renew)fields.platform.onchange=()=>{let val=fields.namedItem('name');if(!val.value||Object.values(labels).includes(val.value))val.value=fields.platform.value==='star'?'':labels[fields.platform.value]}
+ const invalid=(n,t)=>{$('#error').textContent=t;fields.namedItem(n).focus()}
+ f.oninput=()=>{$('#error').textContent=''}
+ if($('#renew'))$('#renew').onclick=()=>{if(dirty())return toastForm('请先保存本页修改，再进行续费。');edit(id,true)}
+ if($('#remove'))$('#remove').onclick=()=>confirmForm('删除「'+m.name+'」和它的消费记录？','确认删除',()=>{data.items=data.items.filter(r=>r!==m);finish('会员已删除')})
+ const initial=JSON.stringify([...new FormData(f)]),dirty=()=>JSON.stringify([...new FormData(f)])!==initial
+ f.onsubmit=e=>{
+ e.preventDefault();const v=Object.fromEntries(new FormData(f))
+ if(!renew&&!v.name.trim())return invalid('name','请填写会员名称')
+ if(v.end<(v.start||'1900-01-01')||v.end>'9999-12-31')return invalid('end','请检查到期日，不能早于开通日')
+ if(renew&&days(v.end,m.end>now?m.end:now)<=0)return invalid('end','新到期日须晚于当前到期日和今天')
+ if(v.fee&&!/^\d+(\.\d{1,2})?$/.test(v.fee))return invalid('fee','实付金额请填写非负数字，最多两位小数')
+ const fee=v.fee?Math.round(Number(v.fee)*100):null
+ if(fee>4294967295)return invalid('fee','单笔实付金额上限为 42949672.95 元')
+ if(v.pinned&&!base.pinned&&data.items.filter(m=>m.pinned).length>=3)return invalid('pinned','桌面卡最多显示三项会员')
+ let key=id||Date.now()
+ if(renew){if(m.fee!==null)m.paid.push(m.fee);if(m.end<=now)m.start=now;m.end=v.end;m.fee=fee}
+ else{const next={id:key,k:v.platform,name:v.name.trim(),start:v.start,end:v.end,fee,paid:base.paid||[],pinned:!!v.pinned}
+ if(m)Object.assign(m,next);else data.items.push(next)}
+ if(section===1&&fee===null&&!base.paid?.length)section=0
+ finish(renew?'续费已记录':'会员已保存',key)}
+}
+function toastForm(t){$('#error').textContent=t}
+function confirmForm(text,action,ok){
+ const button=$('#remove');button.disabled=true;const box=document.createElement('div');box.className='confirm';box.textContent=text
+ const choices=document.createElement('div');choices.className='between'
+ const no=document.createElement('button'),yes=document.createElement('button');no.type=yes.type='button';no.textContent='取消';yes.className='danger';yes.textContent=action
+ no.onclick=()=>{box.remove();button.disabled=false;button.focus()};yes.onclick=ok;choices.append(no,yes);box.append(choices);$('.fields').append(box);no.focus()
+}
+function finish(msg,id){save();sheet.close();if(!id&&section===1&&!data.items.some(a=>a.fee!==null||a.paid.length))section=0;filter=0;picked='';draw();let el=$('[data-edit="'+id+'"]')||$('#add')||$('[aria-current=page]');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});animate(el,[{background:'var(--wash)'},{background:getComputedStyle(el).backgroundColor}],540);toast(msg)}
+sheet.onclick=e=>{if(e.target.closest('[data-close]')||e.clientX<sheet.getBoundingClientRect().left&&e.target===sheet){sheet.close();last?.focus()}}
+document.addEventListener('click',e=>{
+ let b=e.target.closest('button');if(!b||b.closest('dialog'))return;let d=b.dataset
+ if(d.page!==undefined){section=Number(d.page);picked='';filter=0;draw(true);$('[aria-current=page]').focus({preventScroll:true})}
+ else if(d.filter!==undefined){filter=Number(d.filter);board();$('[data-filter="'+filter+'"]').focus();animate($('#list'),[{opacity:.45},{opacity:1}])}
+ else if(d.edit){if(section===1)receipts(+d.edit);else edit(+d.edit)}
+ else if(d.shift){const [y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+(+d.shift),1)).slice(0,7);calendar();$('[data-shift="'+d.shift+'"]').focus()}
+ else if(d.date){section=0;filter=0;picked=picked===d.date?'':d.date;draw(true);$('[data-date="'+d.date+'"]').focus()}
+ else if(d.do==='clear'||d.do==='today'){picked='';filter=0;month=now.slice(0,7);draw()}
+ else if(d.do==='add')edit()
+ else if(d.do==='theme')applyTheme(dark()?'light':'dark')
+ else if(d.do==='reset'){if(confirm('清除本预览中的修改，并恢复示例会员？')){data=seed();save();section=filter=0;picked='';draw();toast('已恢复示例')}}
+})
+document.addEventListener('change',e=>{
+ let b=e.target
+ if(b.dataset.pin){if(b.checked&&data.items.filter(m=>m.pinned).length===3){b.checked=false;return toast('最多选择三项，请先取消一项')}
+ data.items.find(m=>m.id===+b.dataset.pin).pinned=b.checked;save();let top=$('.scroll').scrollTop;widget();$('.scroll').scrollTop=top;$('[data-pin="'+b.dataset.pin+'"]').focus({preventScroll:true});animate($('.widget'),[{opacity:.65,transform:'translateY(5px)'},{opacity:1,transform:'none'}])}
+ if(b.id==='theme')applyTheme(b.value)
+ if(b.id==='still'){data.still=b.checked;theme();save()}
+})
+darkMedia.onchange=()=>{theme();navigation()};stillMedia.onchange=theme
+document.onvisibilitychange=()=>{if(!document.hidden&&iso(new Date())!==now&&!sheet.open)location.reload()}
+setInterval(()=>{if(data.theme==='clock'&&dark()!==html.hasAttribute('data-dark'))applyTheme('clock');if(iso(new Date())!==now&&!sheet.open)location.reload()},60000)
+draw()
+</script></body></html>

@@ -475,6 +475,7 @@ pub fn bind(ui: &Board, cards: &Rc<Cards>, data: &Rc<RefCell<Store>>) {
         *state.borrow_mut() = next;
         ui.invoke_cancel_import();
         ui.set_filter(0);
+        ui.set_picked_date(Default::default());
         ui.set_show_expired(false);
         {
             let saved = state.borrow();

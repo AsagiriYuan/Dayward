@@ -1,0 +1,159 @@
+import { Theme,Action } from "controls.slint";
+export struct CalendarCell {label:string, date:string, today:bool, marked:bool, soon:bool}
+
+component Tap inherits Rectangle {
+    in property <string> label;
+    in property <bool> available:true;
+    in property <bool> active;
+    in property <bool> round;
+    callback clicked();
+    accessible-role:button;
+    accessible-label:root.label;
+    accessible-enabled:root.available;
+    accessible-action-default=>{if root.available {root.clicked();}}
+    forward-focus:keys;
+    border-width:keys.has-focus ? 1px : 0px; border-color:Theme.accent;
+    border-radius:root.round ? min(self.height,self.width)/2 : 9px;
+    background:root.active ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
+    animate background {duration:Theme.reduce-motion ? 0ms : 140ms;}
+    @children
+    keys:=FocusScope {
+        enabled:root.available;
+        key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.clicked(); return accept;} reject}
+    }
+    hit:=TouchArea {enabled:root.available; mouse-cursor:pointer;clicked=>{keys.focus();root.clicked();}}
+}
+
+component Link inherits Tap {
+    in property <bool> compact;
+    in property <string> glyph;
+    Path {
+        x:root.compact ? (parent.width - self.width)/2 : 14px;y:(parent.height - 19px)/2;
+        width:19px;height:19px;viewbox-width:24;viewbox-height:24;
+        commands:root.glyph;stroke:root.active ? Theme.accent : Theme.muted; stroke-width:1.45px;fill:transparent;
+    }
+    if !compact:Text {x:46px;width:parent.width - 50px;text:root.label;vertical-alignment:center;
+        font-size:14px;font-weight:root.active ? 650 : 400;color:root.active ? Theme.accent : Theme.muted;}
+}
+
+export component Sidebar inherits Rectangle {
+    in property <image> logo;
+    in property <int> section;
+    in property <string> month;
+    in property <[CalendarCell]> cells;
+    in property <string> picked;
+    in property <bool> glass;
+    callback navigate(int);
+    callback turn(int);
+    callback choose(string);
+    callback theme-switch();
+    private property <bool> compact:self.width<155px;
+    private property <length> gap:compact ? 7px : 14px;
+    private property <length> top:self.height<520px ? 14px : clamp(self.height * 0.037,17px,40px);
+    private property <length> nav-y:root.top + (root.height<520px ? 39px : root.height<650px ? 46px : 62px);
+    private property <length> step:root.height<650px ? 42px : 49px;
+    background:Theme.sidebar.with-alpha(root.glass ? 0.91 : 1);
+    Rectangle {x:parent.width - 1px;width:1px;background:Theme.line;}
+    Image {x:root.compact ? (parent.width - 28px)/2 : 22px;y:root.top;width:28px;height:28px;source:root.logo;}
+    if !root.compact: Text {x:59px;y:root.top;height:28px; text:"循日";font-size:21px;font-weight:700;color:Theme.accent;vertical-alignment:center;}
+    if !root.compact: Text {x:109px;y:root.top + 4px;height:25px;text:"Dayward";font-family:"Georgia";font-size:14px;font-italic:true;color:Theme.accent;vertical-alignment:center;}
+    for caption[i] in ["会员看板","消费账本","桌面组件"]: Link {
+        x:root.gap;y:root.nav-y+i*root.step;width:parent.width - 2*root.gap;
+        height:root.step - 4px;label:caption;active:root.section==i;compact:root.compact;
+        glyph:i==0 ? "M12 6C9 4 6 4 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"
+          : i==1 ? "M4 7H19Q21 7 21 9V18Q21 20 19 20H5Q2 20 2 17V7Q2 5 4 5L17 2V7M21 11H16A2.5 2.5 0 1 0 16 16H21M16 13.5H17"
+          : "M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4M12 17V21M8 21H16";
+        clicked=>{root.navigate(i);}
+    }
+    if !root.compact && root.height>=507px: Rectangle {
+        x:root.gap;y:root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px);
+        width:parent.width - 2*self.x;height:parent.height - self.y - 64px;
+        private property <length> cell-h:min(31px,(self.height - 55px)/6);
+        Tap {x:0;y:0;width:parent.width - 53px; height:28px;label:root.month+"，回到本月";
+            Text {x:5px;text:root.month;font-size:13px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
+            clicked=>{root.turn(0);}
+        }
+        for dir[i] in [-1,1]:Tap {
+            y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";
+            Path {x:10px;y:9px;width:6px;height:10px;stroke:Theme.muted;stroke-width:1.2px;commands:i==0 ? "M6 0L1 5L6 10" : "M1 0L6 5L1 10";}
+            clicked=>{root.turn(dir);}
+        }
+        for day[i] in ["一","二","三","四","五","六","日"]:Text {
+            x:i*parent.width/7;y:30px;width:parent.width/7;height:22px;font-size:12px;
+            text:day;color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
+        }
+        for cell[i] in root.cells:Tap {
+            x:mod(i,7)*parent.width/7;y:54px+floor(i/7)*parent.cell-h;width:parent.width/7;height:parent.cell-h;
+            label:cell.date+" 到期";available:cell.marked;round:true;
+            Rectangle {
+                width:min(26px,min(parent.height,parent.width));height:self.width;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                border-radius:self.height/2;background:cell.today ? Theme.accent : transparent;
+                border-width:cell.marked && cell.date==root.picked ? 1px : 0px;border-color:Theme.accent;
+            }
+            Text { text:cell.label; font-size:12px;font-weight:cell.marked ? 700 : 400;color:cell.today ? Theme.on-accent : Theme.ink;
+                horizontal-alignment:center;vertical-alignment:center;}
+            if cell.marked:Rectangle {x:(parent.width - 4px)/2;y:parent.height - 4px;width:4px;height:4px;border-radius:2px;
+                background:cell.today ? Theme.on-accent : cell.soon ? Theme.warn : Theme.accent;}
+            clicked=>{root.choose(cell.date);}
+        }
+    }
+    Rectangle {x:root.gap;width:parent.width - 2*self.x;y:parent.height - (root.compact ? 105px : 62px);height:1px;background:Theme.line;}
+    Link {x:root.gap;y:parent.height - (root.compact ? 98px : 54px);width:root.compact ? parent.width - 2*self.x : parent.width - 2*self.x - 43px;height:39px;
+        label:"设置";active:root.section==3;compact:root.compact;
+        glyph:"M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M11 4A2 2 0 1 1 11 8A2 2 0 1 1 11 4M16 10A2 2 0 1 1 16 14A2 2 0 1 1 16 10M8 16A2 2 0 1 1 8 20A2 2 0 1 1 8 16";
+        clicked=>{root.navigate(3);}
+    }
+    Link {x:parent.width - root.gap - self.width;y:parent.height - 54px;width:root.compact ? parent.width - 2*root.gap : 39px;height:39px;
+        compact:true;label:Theme.dark ? "切换至浅色" : "切换至深色";
+        glyph:Theme.dark ? "M12 2V4M12 20V22M2 12H4M20 12H22M5 5L7 7M17 17L19 19M5 19L7 17M17 7L19 5M12 7A5 5 0 1 1 12 17A5 5 0 1 1 12 7"
+            : "M20.5 14.4A9 9 0 0 1 9.6 3.5A9 9 0 1 0 20.5 14.4Z";
+        clicked=>{root.theme-switch();}
+    }
+}
+
+export component JournalHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> stamp;
+    in property <image> scene;
+    in property <float> reveal:1;
+    Image {width:parent.width*0.59;height:parent.height*0.94;x:parent.width - self.width;y:(parent.height - self.height)/2;source:root.scene;image-fit:contain;opacity:root.reveal;}
+    Text {x:0;text:root.title;y:parent.height*0.5 - self.height/2 - 13px;height:44px;color:Theme.accent;font-family:"Noto Serif SC";font-size:clamp(25px,parent.width*0.056,38px);font-weight:800;vertical-alignment:center;}
+    Rectangle {x:0;width:19px;height:1px;y:parent.height*0.5 + 22px;background:Theme.warn;}
+    Text {x:28px;y:parent.height*0.5 + 10px;height:24px;vertical-alignment:center;
+         text:root.stamp;color:Theme.muted;font-size:root.width<510px ? 12px : 13px;}
+}
+
+export component JournalFilters inherits Rectangle {
+    in property <int> active;
+    in property <int> total;
+    in property <int> soon;
+    in property <int> expired;
+    in property <string> date;
+    callback choose(int);
+    callback create();
+    height:48px;
+    Rectangle {height:1px;y:parent.height - 1px;background:Theme.line;}
+    if root.date!="":Tap {
+        x:0;y:0;width:176px;height:38px;label:"取消日期筛选";
+        Text {text:root.date+" 到期    ×";color:Theme.accent;font-size:14px;vertical-alignment:center;}
+        clicked=>{root.choose(0);}
+    }
+    if root.date=="":Rectangle {
+        x:0;y:0;width:min(parent.width - 112px,242px);height:47px;
+        for entry[i] in ["全部","即将到期","已到期"]:Tap {
+            x:i==0 ? 0px : i==1 ? parent.width*0.23 : parent.width*0.63;
+            width:parent.width*(i==0 ? 0.21 : 0.35);height:39px;label:entry;
+            Text { text:entry+"  "+(i==0 ? root.total : i==1 ? root.soon : root.expired);
+                vertical-alignment:center;color:i==root.active ? Theme.accent : Theme.muted;
+                font-size:root.width<460px ? 12px : 13px;font-weight:i==root.active ? 650 : 400;}
+            clicked=>{root.choose(i);}
+        }
+        Rectangle {
+            y:parent.height - 1px;height:2px;background:Theme.accent;
+            x:root.active==0 ? 0px : parent.width*(root.active==1 ? 0.23 : 0.63);
+            width:parent.width*(root.active==0 ? 0.16 : root.active==1 ? 0.28 : 0.24);
+            animate x,width {duration:Theme.reduce-motion ? 0ms : 190ms;easing:ease-out;}
+        }
+    }
+    Action {y:0;x:parent.width - self.width;width:104px;primary:true;add:true;label:"添加会员";clicked=>{root.create();}}
+}

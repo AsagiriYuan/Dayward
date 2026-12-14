@@ -1,6 +1,7 @@
 import { Button, LineEdit, CheckBox, ScrollView, Palette, ComboBox, Slider } from "std-widgets.slint";
 import { Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
-import { SpendRow, SpendingSummary, PaymentField } from "spending.slint";
+import { SpendRow, Ledger, LedgerLink, PaymentField } from "spending.slint";
+import { CalendarCell, Sidebar, JournalHeader, JournalFilters } from "journal.slint";
 export struct DateParts { year:int, month:int, day:int }
 
 component WheelColumn inherits Rectangle {
@@ -347,40 +348,13 @@ component MaterialSelector inherits HorizontalLayout {
 }
 
 // A quiet horizon behind the nearest membership. Its aspect ratio stays fixed.
-component Daybreak inherits Rectangle {
-    in property <bool> warm;
-    in property <bool> hovered;
-    in property <float> reveal:1;
-    height:self.width*0.35;
-    private property <float> raised:root.hovered ? 1 : 0;
-    animate raised {duration:Theme.reduce-motion ? 0ms : 240ms;easing:cubic-bezier(0.23,1,0.32,1);}
-    private property <color> sky:root.warm ? (Theme.dark ? #ffae64 : #f18a47) : (Theme.dark ? #ffc178 : #efa052);
-    Rectangle {
-        width:parent.width*0.114;height:self.width;
-        x:parent.width*0.53 - self.width/2;
-        y:parent.height*0.45 - self.height/2 + (Theme.reduce-motion ? 0px : 6px*(1 - root.reveal) - 3px*root.raised);
-        border-radius:self.width/2;
-        background:@linear-gradient(180deg,root.sky,root.sky.with-alpha(0.38));
-    }
-    Image {
-        width:parent.width; height:parent.height;
-        source:@image-url("../design/icons/dayward-hills.svg");
-        colorize:root.warm ? (Theme.dark ? #ffbc82 : #ae632f) : Theme.accent;
-    }
-}
-
 component NoMembers inherits Rectangle {
     in property <int> filter;
     in property <bool> empty;
-    in property <float> reveal;
     in property <bool> compact;
-    height:compact ? 154px : 246px;
+    height:compact ? 106px : 164px;
     VerticalLayout {
-        alignment:LayoutAlignment.center;spacing:6px;
-        HorizontalLayout {
-            alignment:LayoutAlignment.center;
-            Daybreak {width:root.compact ? 196px : 270px; reveal:root.reveal;}
-        }
+        alignment:LayoutAlignment.center;spacing:9px;
         Text {text:root.empty ? "还没有会员" : root.filter==1 ? "近期没有会员到期" : "没有已到期的会员";
             color:Theme.ink; font-size:17px; font-weight:600; horizontal-alignment:center;}
         if root.empty: Text {text:"点「添加会员」，记下第一个到期日。"; color:Theme.muted;
@@ -406,100 +380,54 @@ component MemberTile inherits Rectangle {
         : root.departure >= 0 && item.source >= root.departure && (root.arrival < 0 || item.source < root.arrival) ? 10px
         : root.arrival >= 0 && item.source > root.arrival && (root.departure < 0 || item.source <= root.departure) ? -10px : 0px;
     clip:true;
-    height: featured ? 134px : 65px;
-    border-radius:featured ? 18px : 12px;
+    in property <length> stride:70px;
+    height:stride + (featured && item.soon ? 12px : 0px);
+    border-radius:featured && item.soon ? 14px : 10px;
     private property <bool> hot:hit.has-hover || enter.has-focus;
-    private property <color> tone:item.soon ? Theme.warn : Theme.accent;
-    private property <color> base:featured ? (item.soon ? Theme.paper : Theme.selected.mix(Theme.surface,0.75)) : Theme.panel;
+    private property <color> tone:item.soon ? Theme.warn : item.expired ? Theme.muted : Theme.accent;
     private property <float> over:hot ? 1 : 0;
     animate over {duration:Theme.reduce-motion ? 0ms : 145ms; easing:ease-out;}
     private property <float> tint:root.arriving ? root.rest*0.14 : 0;
-    private property <bool> wide:root.width >= 552px;
-    private property <length> inset:root.wide ? 21px : 15px;
-    private property <string> due:(item.calendar=="" ? item.date : item.calendar) + " 到期";
-    background:featured ? root.tone.mix(root.base,root.tint + root.over*0.045)
+    private property <bool> wide:root.width >= 580px;
+    private property <bool> narrow:root.width < 490px;
+    private property <length> inset:root.wide ? 16px : 10px;
+    private property <string> due:(item.calendar=="" ? item.date : item.calendar) + (item.soon && item.days>0 ? " · 即将到期" : " 到期");
+    background:featured && item.soon ? root.tone.mix(Theme.paper,root.tint + root.over*0.045)
         : Theme.accent.with-alpha(root.tint + root.over*0.065);
     border-width:enter.has-focus ? 1px : 0px; border-color:root.tone;
     accessible-role:button; accessible-label:item.label + " " + item.remaining + " " + root.due;
     accessible-action-default => { root.open(); }
-    private property <bool> scenic:featured && root.wide && item.days>0 && item.days<1000;
-    if root.scenic: Daybreak {
-        width:min(285px, parent.width*0.35);
-        x:parent.width*0.573 - self.width/2;
-        y:(parent.height - self.height)/2 - (item.fraction>=0 ? 11px : 0px);
-        warm:item.soon; hovered:root.hot; reveal:root.reveal;
-    }
-    Rectangle {
-        y:root.shift * root.rest + (hit.pressed && !Theme.reduce-motion ? 1px : 0px);
-        height:parent.height;
-        if featured: VerticalLayout {
-            padding-left:root.inset; padding-right:root.inset + 4px;
-            padding-top:13px; padding-bottom:14px; spacing:7px;
-            HorizontalLayout {
-                spacing:13px;
-                MemberMark {badge:item.badge; side:root.wide ? 50px : 44px;}
-                VerticalLayout {
-                    alignment:LayoutAlignment.center; spacing:3px;
-                    max-width:root.scenic ? root.width*0.39 - 84px : root.width*0.49;
-                    Text {text:item.soon ? "即将到期" : "最近到期"; color:root.tone; font-size:12px;font-weight:600;}
-                    Text {text:item.label; font-size:root.wide ? 21px : 18px; font-weight:650; color:Theme.ink;overflow:elide;}
-                    Text {text:root.due; font-size:12px; color:Theme.muted; overflow:elide;}
-                }
-                Rectangle {horizontal-stretch:1;}
-                if item.days>0: HorizontalLayout {
-                    spacing:6px; alignment:LayoutAlignment.end;
-                    Text {text:"还剩";color:root.tone; font-size:13px; vertical-alignment:center;}
-                    Text {text:item.days; font-size:item.days>9999 ? 24px : item.days>99 ? 34px : root.wide ? 48px : 40px;
-                        font-weight:600; color:root.tone; vertical-alignment:center;}
-                    Text {text:"天"; font-size:17px; font-weight:550; color:root.tone; vertical-alignment:center;}
-                }
-                if item.days<=0: Text {text:item.remaining; color:root.tone; font-weight:600; font-size:22px; vertical-alignment:center;}
-            }
-            if item.fraction>=0 || item.progress-note!="": HorizontalLayout {
-                height:18px; spacing:12px;
-                if item.fraction>=0: VerticalLayout {
-                    alignment:LayoutAlignment.center;
-                    Meter {height:5px; fraction:root.ratio;reveal:root.reveal;warm:item.soon;}
-                }
-                Text {text:item.progress-note;color:root.tone;font-size:12px;vertical-alignment:center;}
-            }
+    HorizontalLayout {
+        x:root.inset; y:root.shift*root.rest; width:parent.width - 2*root.inset - 18px;height:parent.height;
+        spacing:root.wide ? 16px : 10px;
+        MemberMark {badge:item.badge;side:root.wide ? 44px : 38px;}
+        VerticalLayout {
+            horizontal-stretch:1;alignment:LayoutAlignment.center;spacing:5px;
+            Text {text:item.label;font-size:root.wide ? 16px : root.narrow ? 14px : 15px;font-weight:600;color:Theme.ink;overflow:elide;}
+            Text {text:item.days<0 && !item.expired ? item.progress-note : root.due;font-size:12px;color:item.soon ? Theme.warn : Theme.muted;overflow:elide;}
         }
-        if !featured: HorizontalLayout {
-            padding-left:root.inset; padding-right:root.inset + 4px; spacing:root.wide ? 14px : 10px;
-            MemberMark {badge:item.badge; side:36px;}
-            VerticalLayout {
-                horizontal-stretch:1;alignment:LayoutAlignment.center;spacing:4px;
-                Text {text:item.label;font-size:15px;font-weight:600;color:Theme.ink;overflow:elide;}
-                Text {text:root.due;font-size:12px;color:Theme.muted;overflow:elide;}
+        if item.fraction>=0: HorizontalLayout {
+            spacing:7px;
+            VerticalLayout {width:root.narrow ? clamp(root.width*0.12,38px,65px) : clamp(root.width*0.20,65px,184px);alignment:LayoutAlignment.center;
+                Meter {height:4px;fraction:root.ratio;reveal:root.reveal;warm:item.soon;}
             }
-            if item.fraction>=0: HorizontalLayout {
-                spacing:8px;
-                VerticalLayout {width:root.wide ? min(root.width*0.18,156px) : 64px;alignment:LayoutAlignment.center;
-                    Meter {height:4px;fraction:root.ratio;reveal:root.reveal;warm:item.soon;}
-                }
-                Text {text:item.percent + "%";width:37px;horizontal-alignment:right;font-size:12px;color:Theme.muted;vertical-alignment:center;}
-            }
-            if root.wide && item.fraction<0 && item.progress-note!="": Text {
-                text:item.progress-note; color:Theme.muted;font-size:12px;vertical-alignment:center;
-            }
-            VerticalLayout {
-                alignment:LayoutAlignment.center;spacing:4px; min-width:root.wide ? 110px : 90px;
-                Text {text:item.remaining; horizontal-alignment:right; font-size:16px; font-weight:550;
-                    color:item.soon ? Theme.warn : item.expired ? Theme.muted : Theme.ink;}
-                if !root.wide && item.fraction<0 && item.progress-note!="": Text {
-                    text:item.progress-note; font-size:11px; color:Theme.muted; horizontal-alignment:right;
-                }
-            }
+            Text {text:item.percent + "%";width:35px;horizontal-alignment:right;font-size:12px;color:item.soon ? Theme.warn : Theme.muted;vertical-alignment:center;}
+        }
+        HorizontalLayout {
+            width:root.wide ? 124px : root.narrow && item.days>0 ? 71px : 94px;spacing:4px;
+            if item.days>0: Text {text:item.days; horizontal-alignment:right;horizontal-stretch:1;
+                font-family:"Georgia";font-size:item.days>9999 ? 15px : item.days>999 ? 21px : root.featured && item.soon ? 34px : 26px;color:root.tone;vertical-alignment:center;}
+            Text {text:item.days>0 ? "天" : item.remaining;font-size:13px;color:root.tone;
+                vertical-alignment:center;horizontal-alignment:right;overflow:elide;}
         }
     }
     if !featured: Rectangle {
-        height:1px; x:root.inset + (root.wide ? 50px : 46px); width:parent.width - self.x - root.inset;
+        height:1px; x:root.inset; width:parent.width - 2*root.inset;
         y:parent.height - 1px; background:Theme.edge;
     }
     Path {
-        opacity:root.over;
-        x:parent.width - 15px + root.over*2px; y:(parent.height - self.height)/2;
-        width:5px; height:10px; stroke:Theme.muted; stroke-width:1.5px;
+        x:parent.width - root.inset - 7px + root.over*2px; y:(parent.height - self.height)/2;
+        width:5px; height:10px; stroke:Theme.muted; stroke-width:1.2px;
         commands:"M0 0L5 5L0 10";
     }
     enter:=FocusScope {
@@ -627,7 +555,7 @@ export component Board inherits Window {
  in property <string> spending-count;
  in property <[SpendRow]> spending-rows;
  in-out property <bool> spending-open;
- private property <bool> compact-dashboard: !root.editing && root.section==0 && root.spending-rows.length>0 && root.height<510px;
+
  private property <bool> compact-renewal:root.editing && root.renewing && root.height<510px;
  in property <int> expired-count;
  in property <[Row]> expired-rows;
@@ -637,7 +565,7 @@ export component Board inherits Window {
  in-out property <int> focus-source:-1;
  // Slint scrolls focused children into view. Wait for the new viewport to have a size.
  private property <int> focus-target:-1;
- changed editing => {root.focus-target=-1;root.spending-open=false;}
+ changed editing => {root.focus-target=-1;}
  Timer {
      interval:16ms;
      running:!root.editing && root.section==0 && root.focus-source>=0;
@@ -758,8 +686,29 @@ export component Board inherits Window {
  callback filter-changed();
  callback create(); callback edit(int);callback commit();callback erase();callback desktop();
  // Independent axes let a second navigation reverse a transition without a queue.
- private property <int> section:root.settings-view ? 2 : root.desktop-view ? 1 : 0;
- changed section => {root.receipt="";root.focus-source=-1;root.spending-open=false;}
+ in property <string> day-stamp;
+ in property <string> month-title;
+ in property <[CalendarCell]> calendar-cells;
+ in-out property <string> picked-date;
+ in-out property <int> month-offset;
+ in property <int> soon-count;
+ in-out property <int> bill-source:-1;
+ in property <string> bill-title;
+ in property <[string]> bill-entries;
+ callback open-receipts(int);
+ pure callback landscape(bool)-> image;
+ callback turn-month(int);
+ callback toggle-theme();
+ out property <length> rail-width:root.width<745px ? 56px : clamp(root.width*0.212,196px,252px);
+ out property <length> editor-width:root.width<745px ? root.width : min(root.width - root.rail-width,620px);
+ private property <bool> home:!root.settings-view && !root.desktop-view && !root.spending-open;
+ private property <int> section:root.settings-view ? 3 : root.desktop-view ? 2 : root.spending-open ? 1 : 0;
+ function navigate(tab:int) {
+    root.message="";root.bill-source=-1;
+    root.settings-view=tab==3;root.desktop-view=tab==2;root.spending-open=tab==1;
+    if tab==0 { root.picked-date=""; root.filter-changed(); }
+ }
+ changed section => {root.receipt="";root.focus-source=-1;root.bill-source=-1;}
  changed open-date => {if root.open-date!=0 {root.more-options=false;root.confirming=false;}}
  changed more-options => {if root.more-options {root.open-date=0;}}
  private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
@@ -783,38 +732,7 @@ export component Board inherits Window {
      }
      Rectangle { background:root.content-tint; }
  }
- VerticalLayout {
-   spacing: 0;
-   Rectangle {
-     height: 58px;
-     background: root.board-acrylic-active ? root.content-tint : transparent;
-     HorizontalLayout {
-       padding-left: 18px; padding-right: 18px; spacing: 6px;
-       VerticalLayout {
-           width:24px; alignment:LayoutAlignment.center;
-           Image { width:24px; height:24px; source:24px == 24phx ? @image-url("../design/icons/dayward-app-24.png") : root.icon; }
-       }
-       HorizontalLayout {
-           width:124px; spacing:6px;
-           Text {text:"循日"; font-size:17px; font-weight:700; color:Theme.ink; vertical-alignment:center;}
-           Text {text:"Dayward"; font-size:14px; font-weight:550; color:Theme.muted; vertical-alignment:center;horizontal-stretch:1;}
-       }
-       VerticalLayout { width:188px; alignment:LayoutAlignment.center;
-           Tabs {labels:["会员看板","桌面组件"]; active:root.settings-view ? -1 : root.section;
-               choose(index)=>{ root.editing=false; root.desktop-view=index==1; root.settings-view=false; root.message=""; }
-           }
-       }
-       Rectangle {horizontal-stretch:1;}
-       VerticalLayout {width:80px; alignment:LayoutAlignment.center;
-           Action { label:"设置"; settings:true; selected:root.settings-view; clicked=>{
-               root.editing=false; root.desktop-view=false; root.settings-view=true; root.message="";
-           }}
-       }
-     }
-   }
-   Rectangle {height:1px; background:Theme.edge;}
-   FocusScope {
-   vertical-stretch:1;
+ FocusScope {
    key-pressed(e) => {
        if e.text != Key.Escape { return reject; }
        if root.editing {
@@ -829,38 +747,58 @@ export component Board inherits Window {
        else if root.settings-view && (root.backup-view || root.reminder-view) { root.backup-view=false; root.reminder-view=false; }
        else if root.style-view { root.style-view=false; }
        else if root.settings-view || root.desktop-view { root.settings-view=false; root.desktop-view=false; }
+       else if root.bill-source>=0 {root.bill-source=-1;}
        else if root.spending-open {root.spending-open=false;}
+       else if root.picked-date!="" {root.picked-date="";root.filter-changed();}
        else if root.filter==0 && root.show-expired { root.show-expired=false; }
        else { return reject; }
        accept
    }
+   FocusScope {
+   enabled:!root.editing;
+   Sidebar {
+       x:0;y:0;width:root.rail-width;height:parent.height;logo:root.icon;section:root.section;
+       month:root.month-title;cells:root.calendar-cells;picked:root.picked-date;glass:root.frosted-board || root.board-acrylic-active;
+       navigate(tab)=>{root.navigate(tab);}
+       turn(step)=>{root.turn-month(step);}
+       choose(date)=>{
+           let deselect=root.picked-date==date && root.home;
+           root.settings-view=false;root.desktop-view=false;root.spending-open=false;
+           root.message="";root.filter=0;root.picked-date=deselect ? "" : date;root.filter-changed();
+       }
+       theme-switch=>{root.toggle-theme();}
+   }
    Rectangle {
-   x:root.travel * (root.width < 600px ? 9px : 16px); y:root.lift * 9px;
-   width:parent.width; height:parent.height;
-   opacity:1 - 0.20 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
+   x:root.rail-width + root.travel*10px;y:root.lift * 6px;
+   width:parent.width - root.rail-width;height:parent.height;
+   opacity:1 - 0.18 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
-   padding-left:24px; padding-right:24px;
-   padding-top:root.tight-form ? 8px : root.compact-dashboard || root.compact-renewal ? 12px : 24px;
-   padding-bottom:root.tight-form ? 8px : root.compact-dashboard || root.compact-renewal ? 12px : 24px;
-   spacing:root.tight-form ? 6px : root.compact-dashboard || root.compact-renewal ? 8px : 12px;
-   if !root.editing: HorizontalLayout {
-       spacing:8px;
-       Text {
-           private property <bool> brief:root.section==0 && root.width<608px && root.receipt!="";
-           text:root.settings-view ? "设置" : root.desktop-view ? "桌面组件" : self.brief ? root.receipt : "我的会员";
-           font-size:self.brief ? 14px : 24px;font-weight:650;color:self.brief ? Theme.accent : Theme.ink;
-           vertical-alignment:center;overflow:elide;horizontal-stretch:1;
-       }
-       if root.section==0 && root.receipt!="" && root.width>=608px: Text {
-           text:root.receipt; color:Theme.accent; font-size:12px;
-           preferred-width:root.width >= 665px ? 120px : 54px; overflow:elide;
-           horizontal-alignment:right; vertical-alignment:center;
-       }
-       if !root.desktop-view && !root.settings-view: Tabs {
-           width:root.width >= 608px ? 246px : 204px; subtle:true; labels:["全部","即将到期","已到期"]; active:root.filter;
-           choose(index)=>{if root.filter!=index {root.filter=index;root.filter-changed();}}
-       }
-       if !root.desktop-view && !root.settings-view: Action { width:108px;primary:true;add:true;label:"添加会员";clicked=>{root.create();} }
+   padding-left:clamp(root.width*0.031,16px,55px);padding-right:self.padding-left;
+   padding-top:root.home || root.section==1 ? 0px : 20px;
+   padding-bottom:root.home ? 0px : 16px;
+   spacing:root.home ? 0px : 10px;
+   if root.home || root.section==1:JournalHeader {
+       height:root.height<490px ? 84px : clamp(root.height*0.21,99px,200px);
+       title:root.home ? "订阅手帐" : "消费账本";stamp:root.day-stamp;
+       scene:root.landscape(Theme.dark);
+       reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
+   }
+   if root.home:JournalFilters {
+       active:root.filter;date:root.picked-date;total:root.all-rows.length;soon:root.soon-count;expired:root.expired-count;
+       choose(index)=>{root.picked-date="";root.filter=index;root.filter-changed();}
+       create=>{root.create();}
+   }
+   if root.section==1:Ledger {
+       vertical-stretch:1;
+       entries:root.spending-rows;amount:root.spending-total;count:root.spending-count;
+       selected:root.bill-source;title:root.bill-title;lines:root.bill-entries;
+       choose(source)=>{if source<0 {root.bill-source=-1;} else {root.open-receipts(source);}}
+       edit(source)=>{root.edit(source);}
+   }
+   if root.settings-view || root.desktop-view: HorizontalLayout {
+       spacing:6px;
+       Text {text:root.settings-view ? "设置" : "桌面组件";font-size:22px;font-weight:700;
+           font-family:"Noto Serif SC";color:Theme.accent;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
        if root.desktop-view: Action { width:88px;label:"显示内容";selected:!root.style-view;
            clicked=>{root.style-view=false;root.message="";} }
        if root.desktop-view: Action { width:88px;label:"卡片样式";selected:root.style-view;
@@ -944,21 +882,21 @@ export component Board inherits Window {
            Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
        }
    }
-   if !root.editing && !root.desktop-view && !root.settings-view: ScrollView {
+   if root.home: ScrollView {
      vertical-stretch:1;
      VerticalLayout {
-       alignment:LayoutAlignment.start;spacing:4px; padding-right:12px;
-       if root.rows.length==0 && (root.filter!=0 || root.expired-count==0): NoMembers {
-           empty:root.all-rows.length==0; filter:root.filter; compact:root.height<480px; reveal:root.meter-reveal;
+       alignment:LayoutAlignment.start;spacing:4px;padding-top:10px; padding-right:12px;
+       if root.rows.length==0 && (root.filter!=0 || root.expired-count==0 || root.picked-date!=""): NoMembers {
+           empty:root.all-rows.length==0; filter:root.filter; compact:root.height<480px;
        }
        for row[i] in root.rows: MemberTile {
-           item:row; featured:i==0 && !row.expired;
+           stride:root.height<490px ? clamp((root.height - 223px)/3,60px,85px) : clamp(root.height*0.134,64px,86px);item:row; featured:i==0 && !row.expired;
            arrival:root.arrival; departure:root.departure; rest:root.rest;
            restore-focus:row.source == root.focus-target; previous:root.previous-ratio;
            reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
            open=>{root.edit(row.source);}
        }
-       if root.filter==0 && root.expired-count>0: VerticalLayout {
+       if root.filter==0 && root.picked-date=="" && root.expired-count>0: VerticalLayout {
            spacing:0px;
            HorizontalLayout {
                alignment:LayoutAlignment.start;
@@ -972,7 +910,7 @@ export component Board inherits Window {
                if archive.progress > 0: VerticalLayout {
                    spacing:4px; padding-top:4px;
                    for record in root.expired-rows: MemberTile {
-                       item:record; reveal:1; arrival:root.arrival; departure:root.departure; rest:root.rest;
+                       stride:65px;item:record; reveal:1; arrival:root.arrival; departure:root.departure; rest:root.rest;
                        restore-focus:record.source == root.focus-target;
                        open=>{root.edit(record.source);}
                    }
@@ -981,10 +919,7 @@ export component Board inherits Window {
        }
      }
    }
-   if !root.editing && root.section==0 && root.spending-rows.length>0: SpendingSummary {
-       entries:root.spending-rows; amount:root.spending-total; count:root.spending-count;
-       expanded <=> root.spending-open; available:root.height - (root.compact-dashboard ? 315px : 347px);
-   }
+   if root.home:LedgerLink {amount:root.spending-total;open=>{root.navigate(1);}}
    if root.settings-view && root.reminder-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
@@ -1192,6 +1127,25 @@ export component Board inherits Window {
            }
        }
    }
+   if !root.editing && root.message != "":Text {text:root.message;color:Theme.warn;wrap:word-wrap;}
+   }
+   }
+   }
+   if root.receipt!="" && !root.editing:Rectangle {
+       height:32px;width:min(252px,root.width - root.rail-width - 16px);
+       x:parent.width - self.width - 12px;y:10px;border-radius:9px;background:Theme.selected;
+       Text {text:root.receipt;color:Theme.accent;horizontal-alignment:center;vertical-alignment:center;overflow:elide;}
+   }
+   if root.editing:Rectangle {
+       background:#15281d40;
+       TouchArea {}
+       Rectangle {
+       x:parent.width - self.width + max(0,root.lift)*16px;
+       width:root.editor-width;height:parent.height; background:Theme.surface;
+       VerticalLayout {
+       padding-left:20px;padding-right:16px;
+       padding-top:root.tight-form ? 8px : 20px; padding-bottom:root.tight-form ? 8px : 16px;
+       spacing:root.tight-form ? 6px : 12px;
  if root.editing && root.renewing: ScrollView {
      vertical-stretch: 1;
      VerticalLayout {
@@ -1358,7 +1312,7 @@ export component Board inherits Window {
                  HorizontalLayout {
                      spacing:10px;
                      if !root.existing: VerticalLayout {
-                         width:clamp(root.width*0.28,144px,210px); spacing:root.tight-form ? 3px : 6px;
+                         width:clamp(root.editor-width*0.28,144px,210px); spacing:root.tight-form ? 3px : 6px;
                          Text {text:"平台";color:Theme.ink;font-weight:600;}
                          PlatformPicker {
                              options:root.platform-options; active:root.active-preset; badge:root.draft-icon;
@@ -1454,7 +1408,7 @@ export component Board inherits Window {
          }
      }
  }
- if !root.editing && root.message != "": Text { text: root.message; color: Theme.warn; wrap: word-wrap; }
+
  if root.editing: Rectangle {
      vertical-stretch:0;
      border-radius:14px;

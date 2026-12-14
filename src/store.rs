@@ -297,8 +297,8 @@ fn startup_at(path: PathBuf) -> io::Result<Startup> {
             frosted_desktop: false,
             prefer_acrylic_desktop: false,
             live_wallpaper: false,
-            frosted_board: default_frosted_board(),
-            prefer_acrylic_board: true,
+            frosted_board: false,
+            prefer_acrylic_board: false,
             wallpaper_source: String::new(),
         }));
     }

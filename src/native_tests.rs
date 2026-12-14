@@ -773,7 +773,7 @@ fn verify_import(ui: &Board) {
         .size()
         .to_logical(ui.window().scale_factor())
         .width;
-    board_click(ui, width - 129., 235.);
+    board_click(ui, width - 129., 172.);
     assert_eq!(ui.get_payment_count(), 1);
     assert!(ui.get_import_rows().row_data(0).unwrap().selected);
     ui.invoke_apply_import();
@@ -869,6 +869,39 @@ fn verify_renewal(ui: &Board, card: &Card) {
     let saved = store::load().unwrap().members.remove(0);
     assert_eq!(saved.start, Some(now));
     assert_eq!(saved.payments.amount(), "29.89");
+    // Navigate to the actual due month, including a possible year boundary.
+    for _ in 0..2 {
+        if ui.get_calendar_cells().iter().any(|cell| cell.marked) {
+            break;
+        }
+        board_click(ui, 169., 221.);
+    }
+    let index = ui
+        .get_calendar_cells()
+        .iter()
+        .position(|cell| cell.marked)
+        .unwrap();
+    board_click(
+        ui,
+        26. + 24. * (index % 7) as f32,
+        278. + 31. * (index / 7) as f32,
+    );
+    assert_eq!(ui.get_picked_date().as_str(), end.to_string());
+    assert_eq!(ui.get_rows().row_count(), 1);
+    board_click(ui, 56., 221.);
+    assert_eq!(ui.get_month_offset(), 0);
+    assert!(ui.get_picked_date().is_empty());
+    board_click(ui, 84., 128.);
+    assert!(ui.get_spending_open());
+    board_click(ui, 342., 224.);
+    assert_eq!(ui.get_bill_source(), 0);
+    assert_eq!(ui.get_bill_title(), "夸克网盘");
+    assert_eq!(ui.get_bill_entries().row_count(), 2);
+    assert!(ui.get_bill_entries().row_data(0).unwrap().contains("9.99"));
+    assert!(ui.get_bill_entries().row_data(1).unwrap().contains("19.90"));
+    save_billing_shot(ui, "journal-lines");
+    board_click(ui, 90., 84.);
+    assert!(!ui.get_spending_open());
     assert_eq!(ui.get_spending_total(), "29.89");
     assert_eq!(saved.end, end);
     assert_eq!(saved.id, before.id);
@@ -903,6 +936,7 @@ fn verify_renewal(ui: &Board, card: &Card) {
 
 fn board_click(ui: &Board, x: f32, y: f32) {
     use slint::platform::{PointerEventButton, WindowEvent};
+
     let position = slint::LogicalPosition::new(x, y);
     let button = PointerEventButton::Left;
     ui.window().take_snapshot().unwrap();
@@ -939,7 +973,7 @@ fn verify_preset_picker(ui: &Board) {
     let presets = ui.get_platform_options();
     assert_eq!(presets.row_count(), 20);
     let end = ui.get_end();
-    board_click(ui, 625., 370.);
+    board_click(ui, 625., 307.);
     for c in ["1", "9", ".", "9"] {
         ui.window()
             .dispatch_event(WindowEvent::KeyPressed { text: c.into() });
@@ -956,32 +990,32 @@ fn verify_preset_picker(ui: &Board) {
     }
     ui.invoke_choose_preset(0);
     assert!(ui.get_member_name().is_empty() && ui.get_icon_key().is_empty());
-    board_click(ui, 330., 184.);
+    board_click(ui, 465., 121.);
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: "A".into() });
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text: "A".into() });
     assert_eq!(ui.get_member_name(), "A");
     ui.set_member_name("".into());
-    board_click(ui, 670., 242.);
+    board_click(ui, 670., 179.);
     assert_eq!(ui.get_date_mode(), 1);
-    board_click(ui, 560., 242.);
+    board_click(ui, 560., 179.);
     assert_eq!(ui.get_date_mode(), 0);
-    board_click(ui, 100., 184.);
+    board_click(ui, 280., 121.);
     snapshot("preset-menu.png");
     press(Key::DownArrow);
     press(Key::Return);
     assert_eq!(ui.get_member_name(), "云端书房");
     assert_eq!(ui.get_draft_icon().key, "custom");
     snapshot("preset-custom.png");
-    board_click(ui, 100., 184.);
+    board_click(ui, 280., 121.);
     press(Key::End);
     press(Key::Escape);
     assert_eq!(ui.get_member_name(), "云端书房");
-    board_click(ui, 100., 184.);
-    board_click(ui, 145., 306.);
+    board_click(ui, 280., 121.);
+    board_click(ui, 280., 243.);
     assert_eq!(ui.get_member_name(), "夸克网盘");
-    board_click(ui, 693., 184.);
+    board_click(ui, 693., 121.);
     assert!(ui.get_choosing_icon());
     ui.invoke_pick_icon(icons::resolve("", "openai"));
     assert_eq!(ui.get_member_name(), "ChatGPT Plus");
@@ -1014,8 +1048,8 @@ fn verify_preset_picker(ui: &Board) {
 fn verify_custom_platform(ui: &Board, card: &Card) {
     let index = source(ui, "桌面卡 A");
     ui.invoke_edit(index);
-    board_click(ui, 65., 184.);
-    board_click(ui, 562., 118.);
+    board_click(ui, 266., 121.);
+    board_click(ui, 562., 55.);
     assert!(ui.get_customizing());
     ui.set_platform_name("云端书房".into());
     ui.invoke_apply_platform();
@@ -1050,7 +1084,7 @@ fn verify_custom_platform(ui: &Board, card: &Card) {
             .iter()
             .all(|i| i.key != "steam" && i.key != "deepseek")
     );
-    board_click(ui, 100., 169.);
+    board_click(ui, 280., 106.);
     assert_eq!(ui.get_member_name(), "云端书房");
     assert_eq!(ui.get_active_preset(), 1);
     ui.set_editing(false);
@@ -1074,51 +1108,51 @@ fn verify_style_resize(ui: Board, card: Card) {
         ui.set_desktop_view(true);
         let click = |x, y| board_click(&ui, x, y);
         // Logical coordinates for the default 780 x 570 window.
-        click(710., 100.);
+        click(710., 38.);
         assert!(ui.get_style_view());
-        click(555., 327.);
+        click(555., 264.);
         assert_eq!(store::load().unwrap().card_style.size, 0);
-        click(34., 436.);
+        click(230., 373.);
         assert!(store::load().unwrap().card_style.compact);
-        click(572., 375.);
+        click(617., 312.);
         let fade = store::load().unwrap().card_style.transparency.unwrap();
         assert!((23..=26).contains(&fade));
-        click(690., 437.);
+        click(690., 374.);
         assert_eq!(
             store::load().unwrap().card_style,
             store::CardStyle::default()
         );
         ui.set_desktop_view(false);
-        click(720., 30.);
+        click(77., 534.);
         assert!(ui.get_settings_view());
-        click(33., 184.);
+        click(230., 121.);
         assert!(ui.get_login_enabled() && !ui.get_quiet_login());
-        click(231., 184.);
+        click(428., 121.);
         assert!(ui.get_quiet_login());
-        click(33., 184.);
+        click(230., 121.);
         assert!(!ui.get_login_enabled() && !ui.get_quiet_login());
-        click(710., 100.);
+        click(710., 38.);
         assert!(ui.get_backup_view());
-        click(590., 100.);
+        click(590., 38.);
         assert!(ui.get_reminder_view());
-        click(51., 166.);
+        click(248., 103.);
         assert!(store::load().unwrap().reminders.enabled);
-        click(216., 257.);
+        click(363., 194.);
         assert_eq!(store::load().unwrap().reminders.days, [true, true, false]);
-        click(216., 257.);
-        click(51., 166.);
+        click(363., 194.);
+        click(248., 103.);
         assert_eq!(
             store::load().unwrap().reminders,
             reminders::Settings::default()
         );
-        click(212., 30.);
+        click(90., 84.);
         assert!(!ui.get_settings_view());
         let index = source(&ui, "桌面卡 A");
         let before = store::load().unwrap().members[index as usize].clone();
         ui.invoke_edit(index);
-        click(65., 184.);
+        click(266., 121.);
         assert!(ui.get_choosing_icon());
-        click(104., 226.);
+        click(282., 163.);
         assert!(!ui.get_choosing_icon());
         assert_eq!(ui.get_icon_key(), "bilibili");
         assert!(
@@ -1126,14 +1160,14 @@ fn verify_style_resize(ui: Board, card: Card) {
                 .icon
                 .is_empty()
         );
-        click(65., 184.);
-        click(679., 117.);
+        click(266., 121.);
+        click(679., 54.);
         assert!(ui.get_icon_key().is_empty());
-        click(65., 184.);
-        click(104., 226.);
-        click(677., 116.);
+        click(266., 121.);
+        click(282., 163.);
+        click(677., 53.);
         assert!(ui.get_renewing());
-        click(470., 287.);
+        click(520., 224.);
         let end = before
             .end
             .checked_add_months(chrono::Months::new(12))
@@ -1145,8 +1179,8 @@ fn verify_style_resize(ui: Board, card: Card) {
             store::load().unwrap().members[index as usize].end,
             before.end
         );
-        click(677., 116.);
-        click(470., 287.);
+        click(677., 53.);
+        click(520., 224.);
         click(698., 520.);
         assert!(!ui.get_editing());
         let saved = store::load().unwrap();
@@ -1435,7 +1469,9 @@ fn verify_page_materials(ui: &Board, card: &Card) {
             ]
             .into_iter()
             .zip([9, 17, 23, 26, 29])
-            .map(|(name, days)| Row {
+            .enumerate()
+            .map(|(i, (name, days))| Row {
+                source: i as i32,
                 label: name.into(),
                 badge: icons::resolve(name, ""),
                 calendar: members::calendar_date(today() + chrono::Days::new(days as u64), today()),
@@ -1533,30 +1569,36 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         let solid = ui.window().take_snapshot().unwrap();
         ui.set_board_material(2);
         let frosted = ui.window().take_snapshot().unwrap();
-        assert_ne!(
-            open_area(&solid),
-            open_area(&frosted),
-            "{page} wallpaper backdrop"
-        );
+        let scale = ui.window().scale_factor();
+        if ui.get_editing() {
+            // The drawer uses opaque paper regardless of the backdrop behind it.
+            let paper = |shot: &slint::SharedPixelBuffer<slint::Rgba8Pixel>| {
+                shot.as_slice()[(shot.width() * (shot.height() / 2) + shot.width() - 4) as usize]
+            };
+            assert_eq!(paper(&solid).a, 255);
+            assert_eq!(paper(&solid), paper(&frosted));
+        } else {
+            assert_ne!(
+                open_area(&solid),
+                open_area(&frosted),
+                "{page} wallpaper backdrop"
+            );
+        }
         ui.set_board_material(1);
         ui.set_board_acrylic_active(true);
         let acrylic = ui.window().take_snapshot().unwrap();
-        // Only the navigation bar and its divider should tint the empty left margin.
-        let scale = ui.window().scale_factor();
         let margin = acrylic.as_slice().chunks_exact(acrylic.width() as usize);
         assert!(
-            margin
-                .clone()
-                .take((58.0 * scale).floor() as usize)
-                .all(|row| row[7].a > 0),
+            margin.clone().all(|row| row[7].a > 0),
             "{page} acrylic navigation tint"
         );
-        assert!(
-            margin
-                .skip((59.0 * scale).ceil() as usize)
-                .all(|row| row[7].a == 0),
-            "{page} unexpected tint across the acrylic content"
-        );
+        if !ui.get_editing() {
+            let gap = (ui.get_rail_width() * scale).round() as usize + 6;
+            assert!(
+                margin.clone().all(|row| row[gap].a == 0),
+                "{page} unexpected tint across the acrylic content"
+            );
+        }
         ui.set_board_acrylic_active(false);
         if let Some(path) = &preview_dir {
             let screen = if page == "edit" { "editor" } else { page };
@@ -1590,6 +1632,8 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 let all = ui.get_all_rows();
                 ui.global::<Theme>().set_dynamic(false);
                 ui.set_board_material(0);
+                ui.set_all_rows(ui.get_rows());
+                crate::journal::refresh(ui);
                 snap("pine");
                 let rows = ui.get_rows().iter().collect::<Vec<_>>();
                 let actual = store::load().unwrap();
@@ -1612,10 +1656,14 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 );
                 snap("spending");
                 let size = ui.window().size().to_logical(ui.window().scale_factor());
-                board_click(ui, size.width - 70., size.height - 46.);
+                board_click(ui, size.width - 70., size.height - 27.);
                 assert!(ui.get_spending_open());
                 snap("breakdown");
-                board_click(ui, size.width - 70., size.height - 46.);
+                board_click(
+                    ui,
+                    ui.get_rail_width() / 2.,
+                    if size.height < 520. { 70. } else { 84. },
+                );
                 assert!(!ui.get_spending_open());
                 spending::refresh(ui, &actual, &all.iter().collect::<Vec<_>>());
                 let mut long = ui.get_rows().row_data(0).unwrap();
@@ -1630,6 +1678,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 snap("long-name");
                 ui.set_rows(Default::default());
                 ui.set_all_rows(Default::default());
+                crate::journal::refresh(ui);
                 snap("empty");
                 ui.set_all_rows(all);
                 ui.global::<Theme>().set_dynamic(dynamic);
@@ -1652,6 +1701,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         }
         if page == "board" {
             ui.set_rows(actual_rows.clone());
+            crate::journal::refresh(ui);
             ui.set_expired_count(expired);
         }
         if page == "settings" {

@@ -99,6 +99,19 @@ fn yuan(fen: u128) -> String {
 }
 
 impl Payments {
+    pub fn lines(&self) -> ModelRc<slint::SharedString> {
+        let current = self
+            .current
+            .iter()
+            .map(|c| format!("当期实付    ¥ {}", yuan(c.1.into())).into());
+        let history = self
+            .prior
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, c)| format!("历史第 {} 笔    ¥ {}", i + 1, yuan(c.1.into())).into());
+        ModelRc::new(VecModel::from(current.chain(history).collect::<Vec<_>>()))
+    }
     pub fn is_empty(&self) -> bool {
         self.count() == 0
     }
@@ -192,6 +205,7 @@ pub fn refresh(ui: &Board, store: &Store, rows: &[Row]) {
     let entries = ranked
         .into_iter()
         .map(|(amount, n, row)| SpendRow {
+            source: row.source,
             label: row.label.clone(),
             badge: row.badge.clone(),
             amount: yuan(amount).into(),

@@ -7,6 +7,7 @@ mod clock;
 mod deck;
 mod desktop;
 mod icons;
+mod journal;
 mod live_wallpaper;
 mod login;
 mod members;
@@ -30,7 +31,8 @@ slint::slint! {
     import { Board, Card, Row, DateParts, Deck, WallpaperView, ImportRow } from "src/board.slint";
     import { Theme, AccentColors, MemberIcon } from "src/controls.slint";
     import { SpendRow } from "src/spending.slint";
-    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow, SpendRow }
+    import { CalendarCell } from "src/journal.slint";
+    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow, SpendRow, CalendarCell }
 }
 
 fn sync_motion(ui: &Board) {
@@ -292,6 +294,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         return Ok(());
     }
     let ui = Board::new()?;
+    journal::bind(&ui);
     sync_motion(&ui);
     icons::bind(&ui);
     login::bind(&ui);
@@ -441,6 +444,16 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         ui.set_focus_source(-1);
         filter_rows(&ui);
     });
+    let weak = ui.as_weak();
+    let stored = data.clone();
+    ui.on_open_receipts(move |source| {
+        let ui = weak.unwrap();
+        if let Some(member) = stored.borrow().members.get(source as usize) {
+            ui.set_bill_title(member.name.as_str().into());
+            ui.set_bill_entries(member.payments.lines());
+            ui.set_bill_source(source);
+        }
+    });
     let selected = Rc::new(Cell::new(None::<u64>));
     let weak = ui.as_weak();
     let sel = selected.clone();
@@ -492,6 +505,8 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             if let Some(filter) = filter {
                 u.set_filter(filter);
             }
+            u.set_bill_source(-1);
+            u.set_picked_date(Default::default());
             refresh(&u, &cw.current(), &d.borrow());
             u.set_departure(before.map_or(-1, |i| i as i32));
             u.set_arrival(after.map_or(-1, |i| i as i32));
@@ -651,6 +666,8 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 if !ui.get_editing() {
                     ui.set_desktop_view(false);
                     ui.set_settings_view(false);
+                    ui.set_spending_open(false);
+                    ui.set_picked_date(Default::default());
                     ui.set_filter(1);
                     filter_rows(&ui);
                 }

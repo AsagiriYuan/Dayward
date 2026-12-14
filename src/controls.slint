@@ -7,17 +7,18 @@ export global Theme {
     in property <AccentColors> dark-colors;
     private property <AccentColors> roles: dark ? dark-colors : light-colors;
     out property <bool> dark: Palette.foreground == #ffffff;
-    out property <color> surface: dynamic ? roles.surface : dark ? #191e1e : #f8f9f6;
-    out property <color> ink: dynamic ? roles.ink : dark ? #eff3ef : #192d29;
-    out property <color> muted: dynamic ? roles.muted : dark ? #b0bdb9 : #586864;
-    out property <color> line: dynamic ? roles.line : dark ? #384340 : #dce4df;
-    out property <color> soft: dynamic ? roles.soft : dark ? #252e2c : #edf2ee;
-    out property <color> selected: dynamic ? roles.selected : dark ? #273e37 : #deeee5;
-    out property <color> accent: dynamic ? roles.accent : dark ? #a1d8bd : #21644e;
-    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #222b23 : #ffffff;
-    out property <color> warn: dark ? #ffc88c : #904514;
-    out property <color> paper: dark ? #362e27 : #fbefdd;
-    out property <color> track: dark ? #635141 : #e7d4bb;
+    out property <color> surface: dynamic ? roles.surface : dark ? #222723 : #fffdf7;
+    out property <color> ink: dynamic ? roles.ink : dark ? #f3f0e5 : #2c3730;
+    out property <color> muted: dynamic ? roles.muted : dark ? #b7baad : #6c695e;
+    out property <color> line: dynamic ? roles.line : dark ? #404540 : #e6e1d5;
+    out property <color> soft: dynamic ? roles.soft : dark ? #2c332e : #f7f5ed;
+    out property <color> sidebar: dynamic ? roles.soft : dark ? #1b201e : #f4f1e8;
+    out property <color> selected: dynamic ? roles.selected : dark ? #34473b : #e1e8d9;
+    out property <color> accent: dynamic ? roles.accent : dark ? #b1cdb4 : #345d4b;
+    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #172921 : #ffffff;
+    out property <color> warn: dark ? #f4bd86 : #994b21;
+    out property <color> paper: dark ? #393125 : #fbefdb;
+    out property <color> track: dark ? #635141 : #ecd7bd;
     out property <color> edge: line.with-alpha(0.62);
     out property <color> panel:dark ? soft.mix(surface,0.56) : #ffffff.mix(surface,0.80);
     out property <color> field:dark ? surface.mix(soft,0.7) : soft.mix(surface,0.65);
@@ -147,7 +148,7 @@ export component Meter inherits Rectangle {
         height: parent.height;
         visible: self.width > 0px;
         border-radius: min(self.width, self.height) / 2;
-        background: root.warm ? (Theme.dark ? #f2b16d : #c27437) : Theme.accent;
+        background: root.warm ? (Theme.dark ? #e8ad70 : #ca7b3c) : Theme.dynamic ? Theme.accent : Theme.dark ? #9cb89c : #79947b;
     }
 }
 export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }
