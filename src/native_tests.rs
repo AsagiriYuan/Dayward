@@ -132,11 +132,32 @@ pub(super) fn schedule(
         });
     }
     let verify_acrylic = !restart && std::env::var_os("DAYWARD_RUN_ACRYLIC_TEST").is_some();
+    if !restart {
+        let board = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(130), move || {
+            let ui = board.unwrap();
+            ui.invoke_create();
+            ui.set_member_name("金额焦点测试".into());
+            ui.set_paid_amount("12.345".into());
+            ui.set_open_date(2);
+            ui.window().take_snapshot().unwrap();
+            ui.invoke_commit();
+            assert_eq!(ui.get_open_date(), 0);
+            ui.window().take_snapshot().unwrap();
+        });
+    }
     let test_delay = if verify_acrylic { 1450 } else { 500 };
     slint::Timer::single_shot(std::time::Duration::from_millis(test_delay), move || {
         let u = w.unwrap();
         assert!(desktop::has_window_icon(u.window()));
         if !restart {
+            use slint::platform::WindowEvent;
+            assert!(!u.get_payment_focus());
+            u.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: "8".into() });
+            u.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: "8".into() });
+            assert!(u.get_paid_amount().contains('8') && u.get_payment_error().is_empty());
             u.set_editing(false);
             u.set_settings_view(true);
             u.set_dynamic_colors(true);
@@ -728,6 +749,35 @@ fn verify_import(ui: &Board) {
     preview_backup(ui);
     assert_eq!(ui.get_add_count(), 0);
     ui.invoke_cancel_import();
+    let amounts = main.with_file_name("消费.json");
+    let mut paid = store::load().unwrap();
+    paid.members[0].payments.update("19.90", None).unwrap();
+    paid.protect_payments();
+    std::fs::write(&amounts, serde_json::to_vec(&paid).unwrap()).unwrap();
+    pick_backup(ui, &amounts, false);
+    assert_eq!(ui.get_payment_count(), 1);
+    ui.invoke_toggle_payment(0);
+    assert_eq!(ui.get_payment_count(), 0);
+    assert!(!ui.get_import_rows().row_data(0).unwrap().selected);
+    ui.invoke_toggle_payment(0);
+    ui.invoke_apply_import();
+    assert_eq!(ui.get_spending_total(), "19.90");
+    paid.members[0].payments.update("12", None).unwrap();
+    std::fs::write(&amounts, serde_json::to_vec(&paid).unwrap()).unwrap();
+    pick_backup(ui, &amounts, false);
+    assert_eq!(ui.get_payment_count(), 0);
+    assert!(ui.get_import_rows().row_data(0).unwrap().selectable);
+    save_billing_shot(ui, "amount-conflict");
+    let width = ui
+        .window()
+        .size()
+        .to_logical(ui.window().scale_factor())
+        .width;
+    board_click(ui, width - 129., 235.);
+    assert_eq!(ui.get_payment_count(), 1);
+    assert!(ui.get_import_rows().row_data(0).unwrap().selected);
+    ui.invoke_apply_import();
+    assert_eq!(ui.get_spending_total(), "12.00");
     pick_backup(ui, &empty, false);
     assert!(ui.get_importing() && ui.get_import_rows().row_count() == 0);
     ui.set_replace_all(true);
@@ -739,17 +789,45 @@ fn verify_import(ui: &Board) {
     ui.set_backup_view(false);
 }
 
+fn save_billing_shot(ui: &Board, name: &str) {
+    if let Some(dir) = std::env::var_os("DAYWARD_FORM_PREVIEW_DIR") {
+        let shot = ui.window().take_snapshot().unwrap();
+        image::save_buffer(
+            std::path::Path::new(&dir).join(format!("{name}.png")),
+            shot.as_bytes(),
+            shot.width(),
+            shot.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}
+
 fn verify_renewal(ui: &Board, card: &Card) {
     let now = today();
     ui.invoke_create();
     ui.set_member_name("ChatGPT Plus".into());
     ui.set_pinned(true);
     ui.set_end(parts(now - chrono::Days::new(12)));
+    assert!(ui.get_paid_amount().is_empty());
+    ui.set_paid_amount("12.345".into());
+    ui.set_open_date(2);
     ui.invoke_commit();
+    assert!(ui.get_editing() && ui.get_payment_error().contains("实付金额"));
+    assert_eq!(ui.get_open_date(), 0);
+    assert!(ui.get_message().is_empty() && ui.get_payment_focus());
+    save_billing_shot(ui, "amount-error");
+    assert!(store::load().unwrap().members.is_empty());
+    ui.set_paid_amount("12.50".into());
+    ui.invoke_commit();
+    assert_eq!(ui.get_spending_total(), "12.50");
+    assert_eq!(store::load().unwrap().version, store::PAYMENT_VERSION);
     let before = store::load().unwrap().members.remove(0);
     assert!(before.icon.is_empty());
     assert_eq!(card.get_items().row_data(0).unwrap().badge.key, "openai");
     ui.invoke_edit(0);
+    assert_eq!(ui.get_paid_amount(), "12.50");
+    ui.set_paid_amount("19.90".into());
     ui.set_icon_key("star".into());
     ui.invoke_commit();
     ui.invoke_edit(0);
@@ -762,8 +840,16 @@ fn verify_renewal(ui: &Board, card: &Card) {
     ui.invoke_commit();
     assert_eq!(card.get_items().row_data(0).unwrap().badge.key, "quark");
     assert!(store::load().unwrap().members[0].icon.is_empty());
+    assert_eq!(ui.get_spending_total(), "19.90");
+    assert_eq!(ui.get_spending_count(), "1 笔");
     ui.invoke_edit(0);
     ui.invoke_begin_renewal();
+    assert!(ui.get_renew_paid().is_empty());
+    ui.set_renew_paid("-2".into());
+    ui.invoke_commit();
+    assert!(ui.get_renewing() && ui.get_payment_error().contains("实付金额"));
+    assert_eq!(ui.get_spending_total(), "19.90");
+    ui.set_renew_paid("9.99".into());
     assert!(ui.get_renewing());
     assert_eq!(date_from_parts(ui.get_renew_base()), Some(now));
     ui.set_renew_preset(3);
@@ -782,6 +868,8 @@ fn verify_renewal(ui: &Board, card: &Card) {
     ui.invoke_commit();
     let saved = store::load().unwrap().members.remove(0);
     assert_eq!(saved.start, Some(now));
+    assert_eq!(saved.payments.amount(), "29.89");
+    assert_eq!(ui.get_spending_total(), "29.89");
     assert_eq!(saved.end, end);
     assert_eq!(saved.id, before.id);
     assert!(saved.pinned);
@@ -791,6 +879,8 @@ fn verify_renewal(ui: &Board, card: &Card) {
     ui.set_start(parts(now - chrono::Days::new(10)));
     ui.set_period_amount("40".into());
     ui.invoke_begin_renewal();
+    assert_eq!(ui.get_paid_amount(), "9.99");
+    assert!(ui.get_renew_paid().is_empty());
     ui.set_renew_preset(1);
     let next = end.checked_add_months(chrono::Months::new(3)).unwrap();
     assert_eq!(ui.get_renew_preview().as_str(), next.to_string());
@@ -798,12 +888,17 @@ fn verify_renewal(ui: &Board, card: &Card) {
     ui.invoke_commit();
     let saved = store::load().unwrap().members.remove(0);
     assert_eq!(saved.end, next);
+    assert_eq!(saved.payments.amount(), "29.89");
+    assert_eq!(ui.get_spending_count(), "2 笔");
     let row = card.get_items().row_data(0).unwrap();
     assert_eq!(row.date.as_str(), next.to_string());
     assert!(row.fraction > 0. && row.fraction < 1.);
     assert_eq!(row.fraction, ui.get_rows().row_data(0).unwrap().fraction);
     ui.invoke_edit(0);
+    assert!(ui.get_paid_amount().is_empty());
     ui.invoke_erase();
+    assert_eq!(ui.get_spending_rows().row_count(), 0);
+    assert_eq!(ui.get_spending_total(), "0.00");
 }
 
 fn board_click(ui: &Board, x: f32, y: f32) {
@@ -844,6 +939,14 @@ fn verify_preset_picker(ui: &Board) {
     let presets = ui.get_platform_options();
     assert_eq!(presets.row_count(), 20);
     let end = ui.get_end();
+    board_click(ui, 625., 370.);
+    for c in ["1", "9", ".", "9"] {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: c.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: c.into() });
+    }
+    assert_eq!(ui.get_paid_amount(), "19.9");
     for i in 1..presets.row_count() {
         let option = presets.row_data(i).unwrap();
         ui.invoke_choose_preset(i as i32);
@@ -893,6 +996,7 @@ fn verify_preset_picker(ui: &Board) {
     ui.set_member_name("我的第二个账号".into());
     ui.invoke_pick_icon(icons::resolve("", "bilibili"));
     assert_eq!(ui.get_member_name(), "我的第二个账号");
+    assert_eq!(ui.get_paid_amount(), "19.9");
     assert_eq!(ui.get_end(), end);
     ui.invoke_create();
     ui.set_member_name("B 站大会员".into());
@@ -1391,6 +1495,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         if page == "create" {
             ui.invoke_create();
             ui.invoke_pick_icon(icons::resolve("", "bilibili"));
+            ui.set_paid_amount("25.00".into());
         } else if page == "edit" {
             ui.invoke_edit(0);
             ui.set_icon_key("".into());
@@ -1416,6 +1521,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
             ui.set_start(parts(today() - chrono::Days::new(21)));
             ui.set_end(parts(today() + chrono::Days::new(9)));
             ui.invoke_begin_renewal();
+            ui.set_renew_paid("18.90".into());
             if theme != 0 {
                 ui.set_renew_preset(3);
             }
@@ -1485,6 +1591,33 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 ui.global::<Theme>().set_dynamic(false);
                 ui.set_board_material(0);
                 snap("pine");
+                let rows = ui.get_rows().iter().collect::<Vec<_>>();
+                let actual = store::load().unwrap();
+                let mut sample = actual.clone();
+                sample.members = vec![actual.members[0].clone(); rows.len()];
+                for (m, (a, b)) in sample.members.iter_mut().zip([
+                    ("18.90", Some("18.90")),
+                    ("25", None),
+                    ("148", None),
+                    ("8.80", Some("8.80")),
+                    ("", None),
+                ]) {
+                    m.payments.update(a, b).unwrap();
+                }
+                spending::refresh(ui, &sample, &rows);
+                assert_eq!(ui.get_spending_total(), "228.40");
+                assert_eq!(
+                    ui.get_spending_rows().row_data(0).unwrap().label,
+                    "ChatGPT Plus"
+                );
+                snap("spending");
+                let size = ui.window().size().to_logical(ui.window().scale_factor());
+                board_click(ui, size.width - 70., size.height - 46.);
+                assert!(ui.get_spending_open());
+                snap("breakdown");
+                board_click(ui, size.width - 70., size.height - 46.);
+                assert!(!ui.get_spending_open());
+                spending::refresh(ui, &actual, &all.iter().collect::<Vec<_>>());
                 let mut long = ui.get_rows().row_data(0).unwrap();
                 long.label = "超长名称测试 · 私人云存储家庭共享年度会员（备用账号）".into();
                 long.soon = false;

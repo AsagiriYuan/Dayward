@@ -94,6 +94,7 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
             }),
     );
     ui.set_expired_count(rows.iter().filter(|row| row.expired).count() as i32);
+    crate::spending::refresh(ui, s, &rows);
     crate::icons::update_options(ui, &rows);
     ui.set_all_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_expired_rows(ModelRc::new(ui.get_all_rows().filter(|row| row.expired)));
@@ -138,7 +139,23 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
         .into(),
     );
     ui.set_custom_icon(custom.unwrap_or_default());
+    ui.set_payment_error("".into());
+    ui.set_payment_focus(false);
     ui.set_member_name(member.map_or("", |m| m.name.as_str()).into());
+    ui.set_paid_amount(
+        member
+            .map(|m| m.payments.current())
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_member_total(
+        member
+            .filter(|m| !m.payments.is_empty())
+            .map(|m| m.payments.amount())
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_renew_paid("".into());
     ui.set_end(parts(member.map_or(now, |m| m.end)));
     ui.set_date_mode(i32::from(period.is_some()));
     ui.set_period_amount(period.map_or(1, |p| p.amount).to_string().into());
@@ -244,6 +261,14 @@ fn preview_base(ui: &Board, dates: &Validity, now: NaiveDate) {
     );
 }
 
+fn payment_error(ui: &Board, message: &str) {
+    ui.set_open_date(0);
+    ui.set_more_options(false);
+    ui.set_payment_error(message.into());
+    ui.set_payment_focus(true);
+    ui.set_message("".into());
+}
+
 pub(super) fn begin_renewal(ui: &Board) {
     if !ui.get_editing() || !ui.get_existing() {
         return;
@@ -259,7 +284,14 @@ pub(super) fn begin_renewal(ui: &Board) {
             return;
         }
     };
+    if let Err(error) = crate::spending::parse(&ui.get_paid_amount()) {
+        payment_error(ui, error);
+        return;
+    }
+    ui.set_payment_error("".into());
+    ui.set_payment_focus(false);
     preview_base(ui, &dates, today());
+    ui.set_renew_paid("".into());
     ui.set_renew_preset(0);
     ui.set_custom_amount("1".into());
     ui.set_custom_unit(1);
@@ -276,6 +308,8 @@ pub(super) fn apply_editor(
     selected: Option<u64>,
     deleting: bool,
 ) -> Result<Option<i32>, &'static str> {
+    ui.set_payment_error("".into());
+    ui.set_payment_focus(false);
     let index = selected.map(|id| next.member_index(id)).transpose()?;
     if deleting {
         next.members.remove(index.ok_or("请选择要删除的会员")?);
@@ -307,8 +341,24 @@ pub(super) fn apply_editor(
         None => next.next_id()?,
     };
     let (icon, platform) = crate::icons::selection(ui)?;
+    let mut payments = index
+        .map(|i| std::mem::take(&mut next.members[i].payments))
+        .unwrap_or_default();
+    let renewal = ui.get_renew_paid();
+    payments
+        .update(
+            &ui.get_paid_amount(),
+            ui.get_renewing().then_some(renewal.as_str()),
+        )
+        .inspect_err(|e| payment_error(ui, e))?;
     let member = Member {
         id,
+        uid: Some(
+            index
+                .and_then(|i| next.members[i].uid)
+                .unwrap_or_else(uuid::Uuid::new_v4),
+        ),
+        payments,
         name,
         icon,
         platform,
@@ -327,6 +377,7 @@ pub(super) fn apply_editor(
     } else {
         next.members.push(member);
     }
+    next.protect_payments();
     Ok(Some(if end < now { 2 } else { 0 }))
 }
 
@@ -430,12 +481,14 @@ mod tests {
     fn shared_rows_cover_expiry_thresholds_and_progress() {
         let now = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
         let mut member = Member {
+            uid: None,
             icon: String::new(),
             platform: None,
             id: 9,
             name: "会员".into(),
             pinned: true,
             reminded_days: vec![],
+            payments: Default::default(),
             period: None,
             start: Some(now - Days::new(14)),
             end: now + Days::new(14),

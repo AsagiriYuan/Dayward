@@ -253,6 +253,7 @@ mod tests {
 
     fn member(remaining: i64) -> Member {
         Member {
+            uid: None,
             icon: String::new(),
             platform: None,
             id: 1,
@@ -262,6 +263,7 @@ mod tests {
             pinned: false,
             period: None,
             reminded_days: vec![],
+            payments: Default::default(),
         }
     }
     fn date() -> NaiveDate {

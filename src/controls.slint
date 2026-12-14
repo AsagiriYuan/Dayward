@@ -1,0 +1,178 @@
+import { Palette } from "std-widgets.slint";
+export struct AccentColors { surface:color, ink:color, muted:color, line:color, soft:color, selected:color, accent:color, on-accent:color }
+export global Theme {
+    in property <bool> reduce-motion;
+    in property <bool> dynamic;
+    in property <AccentColors> light-colors;
+    in property <AccentColors> dark-colors;
+    private property <AccentColors> roles: dark ? dark-colors : light-colors;
+    out property <bool> dark: Palette.foreground == #ffffff;
+    out property <color> surface: dynamic ? roles.surface : dark ? #191e1e : #f8f9f6;
+    out property <color> ink: dynamic ? roles.ink : dark ? #eff3ef : #192d29;
+    out property <color> muted: dynamic ? roles.muted : dark ? #b0bdb9 : #586864;
+    out property <color> line: dynamic ? roles.line : dark ? #384340 : #dce4df;
+    out property <color> soft: dynamic ? roles.soft : dark ? #252e2c : #edf2ee;
+    out property <color> selected: dynamic ? roles.selected : dark ? #273e37 : #deeee5;
+    out property <color> accent: dynamic ? roles.accent : dark ? #a1d8bd : #21644e;
+    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #222b23 : #ffffff;
+    out property <color> warn: dark ? #ffc88c : #904514;
+    out property <color> paper: dark ? #362e27 : #fbefdd;
+    out property <color> track: dark ? #635141 : #e7d4bb;
+    out property <color> edge: line.with-alpha(0.62);
+    out property <color> panel:dark ? soft.mix(surface,0.56) : #ffffff.mix(surface,0.80);
+    out property <color> field:dark ? surface.mix(soft,0.7) : soft.mix(surface,0.65);
+}
+
+export component Action inherits Rectangle {
+    in property <length> control-height:36px;
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> selected;
+    in property <bool> disclosure;
+    in property <bool> upward;
+    in property <bool> tab;
+    in property <bool> icon-cell;
+    in property <bool> settings;
+    in property <bool> add;
+    in property <bool> field;
+    in property <bool> expanded;
+    private property <float> press: area.pressed && area.has-hover ? 1 : 0;
+    private property <float> turn: root.expanded != root.upward ? 1 : 0;
+    animate press {duration: Theme.reduce-motion ? 0ms : area.pressed ? 65ms : 130ms; easing:ease-out;}
+    animate turn {duration: Theme.reduce-motion ? 0ms : 175ms; easing:cubic-bezier(0.2,0.8,0.2,1);}
+    callback clicked();
+    height: root.control-height; min-width: root.tab ? 56px : 72px; border-radius: 18px;
+    Rectangle {
+        private property <length> inset:Theme.reduce-motion ? 0px : root.press * 1.5px;
+        x: root.icon-cell ? (parent.width - self.width)/2 : self.inset;
+        y: root.icon-cell ? 0px : self.inset * 0.65;
+        width:root.icon-cell ? self.height : parent.width - 2*self.inset;
+        height:root.icon-cell ? parent.height - 18px : parent.height - 2*self.y;
+        border-radius:root.icon-cell ? self.height*0.32 : root.field ? 10px : root.primary ? 12px : self.height/2;
+        background: root.primary ? (area.has-hover ? Theme.accent.with-alpha(0.86) : Theme.accent)
+            : root.icon-cell ? Theme.accent.with-alpha(area.pressed ? 0.19 : area.has-hover ? 0.10 : 0)
+            : root.tab ? Theme.accent.with-alpha(area.has-hover ? 0.06 : 0)
+            : root.selected || area.has-hover ? Theme.selected : root.field ? Theme.field : root.disclosure ? Theme.soft : Theme.selected.with-alpha(0);
+        animate background { duration: Theme.reduce-motion || root.primary || root.disclosure ? 0ms : 110ms; easing:ease-out; }
+        border-width:key.has-focus || (root.icon-cell && root.selected) ? 1px : 0px; border-color:Theme.accent;
+    }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: key;
+    if root.settings: Image {
+        x:10px; y:(parent.height - 18px)/2; width:18px; height:18px;
+        source:@image-url("../design/icons/dayward-settings.svg");colorize:Theme.accent;
+    }
+    if root.add: Path {
+        x:16px; y:(parent.height - 14px)/2; width:14px; height:14px;
+        stroke:root.primary ? Theme.on-accent : Theme.accent; stroke-width:1.65px;
+        commands:"M7 0V14M0 7H14";
+    }
+    Text { x:root.settings || root.add ? 21px : 0px; width:parent.width - self.x - (root.disclosure ? 20px : 0px);
+        text:root.label; color:root.primary ? Theme.on-accent : root.tab && !root.selected ? Theme.muted : Theme.accent; font-size:13px;
+        font-weight:600; horizontal-alignment:center; vertical-alignment:center; }
+    if root.disclosure: Path {
+        x:parent.width - 24px; y:(parent.height - 6px)/2;
+        width:10px; height:6px; viewbox-width:10; viewbox-height:6;
+        stroke:Theme.accent; stroke-width:1.5px; fill:transparent;
+        MoveTo { x:0.5; y:1 + 4*root.turn; }
+        LineTo { x:5; y:5 - 4*root.turn; }
+        LineTo { x:9.5; y:1 + 4*root.turn; }
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            reject
+        }
+    }
+    area := TouchArea { clicked => { key.focus(); root.clicked(); } }
+}
+
+export component Tabs inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> active;
+    in property <bool> subtle;
+    callback choose(int);
+    height:36px;
+    private property <length> slot:root.width/max(1,root.labels.length);
+    background:root.subtle ? Theme.soft : transparent;
+    border-radius:18px;
+    Rectangle {
+        visible:root.active >= 0;
+        width:root.subtle ? root.slot - 6px : 44px; height:root.subtle ? 30px : 3px;
+        y:root.subtle ? 3px : parent.height + 8px; border-radius:self.height/2;
+        x:(root.slot - self.width)/2 + max(0,root.active) * root.slot;
+        background:root.subtle ? Theme.panel : Theme.accent;
+        animate x {duration:Theme.reduce-motion ? 0ms : 225ms; easing:cubic-bezier(0.23,1,0.32,1);}
+    }
+    for title[index] in root.labels: Action {
+        x:3px + index * root.slot; width:root.slot - 6px; y:root.subtle ? 3px : 0px;
+        control-height:root.subtle ? 30px : 36px; tab:true; selected:root.active == index;
+        label:title; clicked=>{root.choose(index);}
+    }
+}
+
+// Keep the children at their natural size. Only the viewport changes during a fold.
+export component Fold inherits Rectangle {
+    in property <bool> expanded;
+    in property <length> extent;
+    private property <float> phase: root.expanded ? 1 : 0;
+    out property <float> progress: Theme.reduce-motion ? (root.expanded ? 1 : 0) : root.phase;
+    animate phase { duration: Theme.reduce-motion ? 0ms : root.expanded ? 235ms : 175ms;
+        easing:cubic-bezier(0.22,0.83,0.26,1); }
+    height:root.extent * root.progress;
+    clip:true;
+    Rectangle {
+        visible:root.progress > 0;
+        height:root.extent; y:(root.progress - 1)*6px;
+        opacity:min(1,root.progress * 1.6);
+        @children
+    }
+}
+
+export component Meter inherits Rectangle {
+    in property <float> fraction;
+    in property <float> reveal;
+    in property <bool> warm;
+    private property <length> filled: self.width * clamp(root.fraction, 0, 1) * root.reveal;
+
+    height: 6px;
+    border-radius: self.height / 2;
+    clip: true;
+    background: root.warm ? Theme.track : Theme.accent.mix(Theme.surface,Theme.dark ? 0.24 : 0.15);
+    Rectangle {
+        x: 0px; y: 0px;
+        width: root.filled;
+        height: parent.height;
+        visible: self.width > 0px;
+        border-radius: min(self.width, self.height) / 2;
+        background: root.warm ? (Theme.dark ? #f2b16d : #c27437) : Theme.accent;
+    }
+}
+export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }
+export component MemberMark inherits Rectangle {
+    in property <MemberIcon> badge;
+    in property <length> side:32px;
+    width:root.side; min-height:root.side;
+    private property <color> tone:root.badge.key == "" ? Theme.accent : root.badge.tint;
+    private property <bool> custom:root.badge.payload!="";
+    private property <color> ink:Theme.dark ? root.tone.mix(#ffffff,0.46) : root.tone.mix(#111827,0.91);
+    Rectangle {
+        width:root.side; height:root.side; y:(parent.height - self.height) / 2;
+        border-radius:root.side * 0.29;
+        background:root.custom ? Theme.soft : Theme.dark ? root.tone.mix(#202328,0.24) : root.tone.mix(#ffffff,0.10);
+        if root.custom: Image {
+            width:parent.width; height:parent.height; source:root.badge.art; image-fit:contain;
+        }
+        if !root.custom && root.badge.key != "": Image {
+            width:root.side - 2 * round(root.side / 1px * 0.20) * 1px; height:self.width;
+            x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
+            image-fit:contain; source:root.badge.art; colorize:root.ink;
+        }
+        if root.badge.key == "": Text {
+            text:root.badge.title; color:root.ink; font-size:root.side * 0.52; font-weight:650;
+            horizontal-alignment:center; vertical-alignment:center;
+        }
+    }
+}

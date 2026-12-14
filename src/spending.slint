@@ -1,0 +1,84 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, MemberIcon, MemberMark, Action, Fold, Meter } from "controls.slint";
+export struct SpendRow { label:string, badge:MemberIcon, amount:string, count:string, share:float }
+
+export component PaymentField inherits HorizontalLayout {
+    in property <string> error;
+    in-out property <bool> focus-requested;
+    Timer {
+        interval:16ms; running:root.focus-requested;
+        triggered=>{root.focus-requested=false;value.focus();}
+    }
+    in property <string> label;
+    in property <string> note;
+    in-out property <string> amount;
+    callback changed-value();
+    height:34px; spacing:10px;
+    Text { text:root.label; color:Theme.ink; vertical-alignment:center; font-weight:550; }
+    Text { text:root.error!="" ? root.error : root.note; font-size:12px; color:root.error!="" ? Theme.warn : Theme.muted; vertical-alignment:center;
+        horizontal-stretch:1; overflow:elide; }
+    Rectangle {
+        width:184px; border-radius:10px; background:Theme.field; clip:true;
+        Text { x:12px; width:19px; text:"¥"; color:Theme.accent; font-size:16px; font-weight:650; vertical-alignment:center; }
+        value:=LineEdit {
+            accessible-label:root.label + "（人民币元）" + root.error;
+            x:30px; y:-2px; height:parent.height+4px; width:parent.width - 28px;
+            placeholder-text:"选填"; text <=> root.amount;
+            edited=>{root.changed-value();}
+        }
+        Rectangle {border-radius:10px; border-width:1px; border-color:root.error!="" ? Theme.warn : value.has-focus ? Theme.accent : Theme.line;}
+    }
+}
+
+export component SpendingSummary inherits Rectangle {
+    in property <[SpendRow]> entries;
+    in property <string> amount;
+    in property <string> count;
+    in property <length> available;
+    in-out property <bool> expanded;
+    height:44px + details.height;
+    border-radius:14px; background:Theme.panel; border-width:1px; border-color:Theme.edge;
+    details:=Fold {
+        y:0px; expanded:root.expanded;
+        // Leave room for the featured membership and show whole spending rows.
+        extent:43px * (1 + min(root.entries.length,clamp(floor(root.available/43px) - 1,1,4)));
+        if details.progress>0: VerticalLayout {
+            padding-left:16px; padding-right:12px; spacing:4px;
+            HorizontalLayout {
+                height:34px;
+                Text {text:"订阅消费"; font-size:14px; font-weight:650; color:Theme.ink; vertical-alignment:center;}
+                Text {text:root.entries.length+" 项  ·  "+root.count+"  ·  含已到期会员";
+                    font-size:12px; color:Theme.muted; vertical-alignment:center; horizontal-alignment:right;}
+            }
+            ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    alignment:LayoutAlignment.start; padding-right:12px;
+                    for item in root.entries: HorizontalLayout {
+                        height:43px; spacing:10px;
+                        MemberMark {badge:item.badge;side:28px;}
+                        Text {text:item.label; color:Theme.ink; font-size:13px; vertical-alignment:center;
+                            overflow:elide; horizontal-stretch:1;}
+                        Text {text:item.count;color:Theme.muted;font-size:12px;vertical-alignment:center; }
+                        if root.width>480px: VerticalLayout {
+                            alignment:LayoutAlignment.center; width:min(140px,root.width*0.19);
+                            Meter {height:5px; fraction:item.share; reveal:details.progress;}
+                        }
+                        Text {text:"¥ "+item.amount; min-width:95px; color:Theme.accent;
+                            font-size:14px;font-weight:650;horizontal-alignment:right;vertical-alignment:center;}
+                    }
+                }
+            }
+            Rectangle {height:1px;background:Theme.edge;}
+        }
+    }
+    HorizontalLayout {
+        y:details.height; height:44px; padding-left:16px; padding-right:6px; spacing:5px;
+        padding-top:6px; padding-bottom:6px;
+        Text {text:"您在会员订阅上已经消费了";font-size:13px; color:Theme.ink;vertical-alignment:center;}
+        Text {text:root.amount;font-size:18px; font-weight:700; color:Theme.accent;vertical-alignment:center;}
+        Text {text:"元。";font-size:13px; color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;}
+        Action {width:86px; control-height:32px; disclosure:true; upward:true; expanded:root.expanded;
+            label:root.expanded ? "收起" : "明细";clicked=>{root.expanded=!root.expanded;}}
+    }
+}

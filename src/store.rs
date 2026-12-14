@@ -11,10 +11,15 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 pub const DESKTOP_LIMIT: usize = 3;
+pub const PAYMENT_VERSION: u32 = 3;
+pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Member {
     pub id: u64,
+    // The local numeric id can change on import. This identity travels with the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<uuid::Uuid>,
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -27,6 +32,8 @@ pub struct Member {
     pub period: Option<Period>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reminded_days: Vec<u8>,
+    #[serde(default, skip_serializing_if = "crate::spending::Payments::is_empty")]
+    pub payments: crate::spending::Payments,
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -107,6 +114,16 @@ pub struct Store {
     pub wallpaper_source: String,
 }
 impl Store {
+    // Older clients ignore unknown member fields. Prevent them from dropping payments on save.
+    pub fn protect_payments(&mut self) {
+        for member in &mut self.members {
+            if !member.payments.is_empty() {
+                member.uid.get_or_insert_with(uuid::Uuid::new_v4);
+                self.version = PAYMENT_VERSION;
+            }
+        }
+    }
+
     pub fn member_index(&self, id: u64) -> Result<usize, &'static str> {
         let mut matches = self.members.iter().enumerate().filter(|(_, m)| m.id == id);
         let (index, _) = matches.next().ok_or("会员已不存在，请重新打开看板")?;
@@ -222,7 +239,7 @@ fn decode(bytes: &[u8]) -> io::Result<Store> {
     }
     let invalid = |error| io::Error::new(io::ErrorKind::InvalidData, error);
     let header: Version = serde_json::from_slice(bytes).map_err(invalid)?;
-    if header.version != 1 {
+    if !(1..=PAYMENT_VERSION).contains(&header.version) {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             format!(
@@ -231,7 +248,24 @@ fn decode(bytes: &[u8]) -> io::Result<Store> {
             ),
         ));
     }
-    serde_json::from_slice(bytes).map_err(invalid)
+    let mut state: Store = serde_json::from_slice(bytes).map_err(invalid)?;
+    let mut seen = std::collections::HashSet::new();
+    if state
+        .members
+        .iter()
+        .filter_map(|m| m.uid)
+        .any(|id| id.is_nil() || !seen.insert(id))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "会员标识无效或重复",
+        ));
+    }
+    // Do not mint a different member ID on every read of an unsaved v2 file.
+    if state.members.iter().any(|m| !m.payments.is_empty()) {
+        state.version = PAYMENT_VERSION;
+    }
+    Ok(state)
 }
 
 pub fn startup() -> io::Result<Startup> {
@@ -302,7 +336,12 @@ pub fn save(store: &Store) -> io::Result<()> {
 
 pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
     fs::create_dir_all(dest.parent().unwrap())?;
-    let next = serde_json::to_vec_pretty(store)?;
+    let next = serde_json::to_vec(store)?;
+    if next.len() as u64 > MAX_BYTES {
+        return Err(io::Error::other(
+            "存档超过 64 MiB，请减少自定义图片或会员后再保存。",
+        ));
+    }
     if let Some(previous) = read_optional(dest)? {
         // Re-saving unchanged settings must not replace the last distinct backup.
         if previous == next {
@@ -403,7 +442,7 @@ mod tests {
         };
         assert!(candidate.restore().unwrap().1.is_none());
 
-        let future = br#"{"version":2,"new_shape":true}"#;
+        let future = br#"{"version":4,"new_shape":true}"#;
         fs::write(&path, future).unwrap();
         assert!(
             matches!(startup_at(path.clone()),Err(error) if error.kind()==io::ErrorKind::Unsupported)
@@ -422,6 +461,7 @@ mod tests {
         let mut store = decode(br#"{"version":1,"members":[]}"#).unwrap();
         for id in 1..=DESKTOP_LIMIT as u64 {
             store.members.push(Member {
+                uid: None,
                 id,
                 name: id.to_string(),
                 icon: String::new(),
@@ -430,6 +470,7 @@ mod tests {
                 end: today(),
                 pinned: true,
                 reminded_days: vec![],
+                payments: Default::default(),
                 period: None,
             });
         }
@@ -448,6 +489,7 @@ mod tests {
     fn boundaries() {
         let d = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
         let m = Member {
+            uid: None,
             id: 1,
             name: "测试".into(),
             icon: String::new(),
@@ -456,6 +498,7 @@ mod tests {
             end: d.succ_opt().unwrap(),
             pinned: true,
             reminded_days: vec![],
+            payments: Default::default(),
             period: None,
         };
         let start = NaiveDate::from_ymd_opt(2028, 1, 31).unwrap();

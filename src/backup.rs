@@ -9,7 +9,7 @@ use crate::{
 };
 use chrono::{Datelike, Local};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -19,7 +19,9 @@ use std::{
     rc::Rc,
 };
 
-const MAX_BYTES: u64 = 16 * 1024 * 1024;
+use store::MAX_BYTES;
+mod merge;
+use merge::Revision;
 const FORMAT: &str = "Dayward";
 #[cfg(test)]
 mod tests;
@@ -46,7 +48,7 @@ impl Backup {
     fn from_store(state: &Store) -> Self {
         Self {
             format: Some(FORMAT.into()),
-            version: 1,
+            version: state.version,
             exported_at: Some(Local::now().to_rfc3339()),
             members: state.members.clone(),
             appearance: Some(state.appearance),
@@ -57,7 +59,9 @@ impl Backup {
     }
 
     fn validate(&self) -> io::Result<()> {
-        if self.version != 1 || self.format.as_deref().is_some_and(|s| s != FORMAT) {
+        if !(1..=store::PAYMENT_VERSION).contains(&self.version)
+            || self.format.as_deref().is_some_and(|s| s != FORMAT)
+        {
             return Err(io::Error::other("不支持此备份格式或版本"));
         }
         if self.members.iter().filter(|m| m.pinned).count() > DESKTOP_LIMIT {
@@ -74,9 +78,13 @@ impl Backup {
             return Err(io::Error::other("备份中的外观或提醒设置无效"));
         }
         let mut ids = HashSet::new();
+        let mut uids = HashSet::new();
         for (i, m) in self.members.iter().enumerate() {
             let invalid = |why: &str| io::Error::other(format!("第 {} 条记录{why}", i + 1));
-            if !ids.insert(m.id) || m.id == u64::MAX {
+            if !ids.insert(m.id)
+                || m.id == u64::MAX
+                || m.uid.is_some_and(|id| id.is_nil() || !uids.insert(id))
+            {
                 return Err(invalid("编号无效或重复"));
             }
             if m.name.trim().is_empty() {
@@ -105,7 +113,7 @@ fn read_file(path: &Path) -> io::Result<Vec<u8>> {
         .take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err(io::Error::other("备份文件超过 16 MB"));
+        return Err(io::Error::other("备份文件超过 64 MiB"));
     }
     Ok(bytes)
 }
@@ -113,9 +121,9 @@ fn read_file(path: &Path) -> io::Result<Vec<u8>> {
 fn encode(state: &Store) -> io::Result<Vec<u8>> {
     let backup = Backup::from_store(state);
     backup.validate()?;
-    let bytes = serde_json::to_vec_pretty(&backup)?;
+    let bytes = serde_json::to_vec(&backup)?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err(io::Error::other("备份文件超过 16 MB"));
+        return Err(io::Error::other("备份文件超过 64 MiB"));
     }
     Ok(bytes)
 }
@@ -131,7 +139,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
     tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
-    if read_file(tmp.path())? != bytes {
+    if fs::read(tmp.path())? != bytes {
         return Err(io::Error::other("备份校验失败"));
     }
     tmp.persist_noclobber(path)
@@ -150,6 +158,7 @@ struct Preview {
     // Each duplicate consumes exactly one existing match. Accounts with identical
     // names and dates in a backup are preserved when migrating to an empty PC.
     additions: Vec<Option<bool>>,
+    changes: Vec<Option<Revision>>,
 }
 
 impl Preview {
@@ -159,21 +168,21 @@ impl Preview {
             serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
                 .map_err(|_| io::Error::other("无法识别此文件，请选择循日的 JSON 或 BAK 存档"))?;
         backup.validate()?;
-        let identity = |m: &Member| (m.name.trim().to_lowercase(), m.end);
-        let mut existing = HashMap::new();
-        for m in &state.members {
-            *existing.entry(identity(m)).or_insert(0usize) += 1;
-        }
+        let matched = merge::matches(&state.members, &backup.members);
+        let changes = backup
+            .members
+            .iter()
+            .zip(&matched)
+            .map(|(row, local)| local.and_then(|m| Revision::plan(m, row)))
+            .collect();
         let mut slots =
             DESKTOP_LIMIT.saturating_sub(state.members.iter().filter(|m| m.pinned).count());
         let additions = backup
             .members
             .iter()
-            .map(|m| {
-                if let Some(count) = existing.get_mut(&identity(m))
-                    && *count > 0
-                {
-                    *count -= 1;
+            .zip(matched)
+            .map(|(m, local)| {
+                if local.is_some() {
                     return None;
                 }
                 let pin = m.pinned && slots > 0;
@@ -189,21 +198,41 @@ impl Preview {
             original: store::read_optional(main)?,
             backup,
             additions,
+            changes,
         })
     }
 
-    fn show(&self, ui: &Board) {
+    fn refresh_rows(&self, ui: &Board) {
         let rows = self
             .backup
             .members
             .iter()
             .zip(&self.additions)
-            .map(|(m, add)| ImportRow {
+            .zip(&self.changes)
+            .map(|((m, add), change)| ImportRow {
+                selectable: change.is_some(),
+                selected: change.as_ref().is_some_and(|c| c.selected),
+                comparison: change
+                    .as_ref()
+                    .map(|c| format!("¥ {} → ¥ {}", c.before, c.proposed.amount()).into())
+                    .unwrap_or_default(),
                 label: m.name.as_str().into(),
                 badge: icons::for_member(m),
                 date: m.end.to_string().into(),
+                paid: if m.payments.is_empty() {
+                    Default::default()
+                } else {
+                    m.payments.amount().into()
+                },
                 pinned: m.pinned,
                 note: match add {
+                    None if let Some(c) = change => {
+                        if c.conflict {
+                            "采用备份金额"
+                        } else {
+                            "补充消费"
+                        }
+                    }
                     None => "已存在",
                     Some(true) => "新增 · 桌面卡",
                     Some(false) if m.pinned => "新增 · 卡位已满",
@@ -212,6 +241,12 @@ impl Preview {
                 .into(),
             })
             .collect::<Vec<_>>();
+        ui.set_import_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_payment_count(self.changes.iter().flatten().filter(|c| c.selected).count() as i32);
+    }
+
+    fn show(&self, ui: &Board) {
+        self.refresh_rows(ui);
         ui.set_backup_name(
             self.source
                 .file_name()
@@ -220,7 +255,6 @@ impl Preview {
                 .as_ref()
                 .into(),
         );
-        ui.set_import_rows(ModelRc::new(VecModel::from(rows)));
         ui.set_add_count(self.additions.iter().flatten().count() as i32);
         ui.set_replace_all(false);
         ui.set_restore_settings(false);
@@ -267,10 +301,22 @@ impl Preview {
                     next.members.push(added);
                 }
             }
-            if state.members.len() == next.members.len() {
-                return Err(io::Error::other("没有需要补充的会员"));
+            let mut changed = false;
+            for change in self.changes.iter().flatten().filter(|c| c.selected) {
+                let index = next
+                    .member_index(change.local_id)
+                    .map_err(io::Error::other)?;
+                next.members[index].payments.clone_from(&change.proposed);
+                if next.members[index].uid.is_none() {
+                    next.members[index].uid = change.incoming_uid;
+                }
+                changed = true;
+            }
+            if state.members.len() == next.members.len() && !changed {
+                return Err(io::Error::other("没有需要补充的会员或消费"));
             }
         }
+        next.protect_payments();
         next.clear_desktop_if_unselected();
         // A combined data set must still fit into a future portable backup.
         encode(&next)?;
@@ -279,8 +325,12 @@ impl Preview {
         fs::create_dir_all(&folder)?;
         let stamp = Local::now().format("%Y%m%d-%H%M%S-%9f").to_string();
         let copy = folder.join(format!("Dayward-before-{stamp}.json"));
-        export(state, &copy)
-            .map_err(|e| io::Error::other(format!("无法保存恢复前备份，操作已取消：{e}")))?;
+        match encode(state) {
+            Ok(bytes) => write_new(&copy, &bytes),
+            Err(_) if let Some(original) = &self.original => write_new(&copy, original),
+            Err(error) => Err(error),
+        }
+        .map_err(|e| io::Error::other(format!("无法保存恢复前备份，操作已取消：{e}")))?;
         // Saving rotates the live .bak. Keep the exact input, including skipped rows.
         if let Ok(live) = main.with_extension("bak").canonicalize()
             && self.source.canonicalize()? == live
@@ -323,6 +373,26 @@ thread_local! { pub static TEST_FILE:std::cell::Cell<Option<PathBuf>>=const {std
 
 pub fn bind(ui: &Board, cards: &Rc<Cards>, data: &Rc<RefCell<Store>>) {
     let pending = Rc::new(RefCell::new(None::<Preview>));
+    let weak = ui.as_weak();
+    let staged = pending.clone();
+    ui.on_toggle_payment(move |index| {
+        let ui = weak.unwrap();
+        if ui.get_replace_all() {
+            return;
+        }
+        let mut pending = staged.borrow_mut();
+        if let Some(preview) = pending.as_mut()
+            && let Some(Some(change)) = preview.changes.get_mut(index as usize)
+        {
+            change.selected = !change.selected;
+            let rows = ui.get_import_rows();
+            if let Some(mut row) = rows.row_data(index as usize) {
+                row.selected = change.selected;
+                rows.set_row_data(index as usize, row);
+            }
+            ui.set_payment_count(ui.get_payment_count() + if change.selected { 1 } else { -1 });
+        }
+    });
     let weak = ui.as_weak();
     let staged = pending.clone();
     ui.on_cancel_import(move || {

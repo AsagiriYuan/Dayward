@@ -14,6 +14,7 @@ mod members;
 mod native_tests;
 mod placement;
 mod reminders;
+mod spending;
 mod store;
 mod tray;
 use chrono::{Datelike, NaiveDate};
@@ -26,8 +27,10 @@ use std::{
 use store::{Period, Store, Unit, today};
 slint::slint! {
     #[edition = "1.19"]
-    import { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow } from "src/board.slint";
-    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow }
+    import { Board, Card, Row, DateParts, Deck, WallpaperView, ImportRow } from "src/board.slint";
+    import { Theme, AccentColors, MemberIcon } from "src/controls.slint";
+    import { SpendRow } from "src/spending.slint";
+    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow, SpendRow }
 }
 
 fn sync_motion(ui: &Board) {
@@ -468,7 +471,9 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             let filter = match apply_editor(&u, &mut next, sel.get(), deleting) {
                 Ok(filter) => filter,
                 Err(error) => {
-                    u.set_message(error.into());
+                    if u.get_payment_error().is_empty() {
+                        u.set_message(error.into());
+                    }
                     return;
                 }
             };

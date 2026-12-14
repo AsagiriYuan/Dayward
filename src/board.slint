@@ -1,155 +1,6 @@
 import { Button, LineEdit, CheckBox, ScrollView, Palette, ComboBox, Slider } from "std-widgets.slint";
-export struct AccentColors { surface:color, ink:color, muted:color, line:color, soft:color, selected:color, accent:color, on-accent:color }
-export global Theme {
-    in property <bool> reduce-motion;
-    in property <bool> dynamic;
-    in property <AccentColors> light-colors;
-    in property <AccentColors> dark-colors;
-    private property <AccentColors> roles: dark ? dark-colors : light-colors;
-    out property <bool> dark: Palette.foreground == #ffffff;
-    out property <color> surface: dynamic ? roles.surface : dark ? #191e1e : #f8f9f6;
-    out property <color> ink: dynamic ? roles.ink : dark ? #eff3ef : #192d29;
-    out property <color> muted: dynamic ? roles.muted : dark ? #b0bdb9 : #586864;
-    out property <color> line: dynamic ? roles.line : dark ? #384340 : #dce4df;
-    out property <color> soft: dynamic ? roles.soft : dark ? #252e2c : #edf2ee;
-    out property <color> selected: dynamic ? roles.selected : dark ? #273e37 : #deeee5;
-    out property <color> accent: dynamic ? roles.accent : dark ? #a1d8bd : #21644e;
-    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #222b23 : #ffffff;
-    out property <color> warn: dark ? #ffc88c : #904514;
-    out property <color> paper: dark ? #362e27 : #fbefdd;
-    out property <color> track: dark ? #635141 : #e7d4bb;
-    out property <color> edge: line.with-alpha(0.62);
-    out property <color> panel:dark ? soft.mix(surface,0.56) : #ffffff.mix(surface,0.80);
-    out property <color> field:dark ? surface.mix(soft,0.7) : soft.mix(surface,0.65);
-}
-
-component Action inherits Rectangle {
-    in property <length> control-height:36px;
-    in property <string> label;
-    in property <bool> primary;
-    in property <bool> selected;
-    in property <bool> disclosure;
-    in property <bool> upward;
-    in property <bool> tab;
-    in property <bool> icon-cell;
-    in property <bool> settings;
-    in property <bool> add;
-    in property <bool> field;
-    in property <bool> expanded;
-    private property <float> press: area.pressed && area.has-hover ? 1 : 0;
-    private property <float> turn: root.expanded != root.upward ? 1 : 0;
-    animate press {duration: Theme.reduce-motion ? 0ms : area.pressed ? 65ms : 130ms; easing:ease-out;}
-    animate turn {duration: Theme.reduce-motion ? 0ms : 175ms; easing:cubic-bezier(0.2,0.8,0.2,1);}
-    callback clicked();
-    height: root.control-height; min-width: root.tab ? 56px : 72px; border-radius: 18px;
-    Rectangle {
-        private property <length> inset:Theme.reduce-motion ? 0px : root.press * 1.5px;
-        x: root.icon-cell ? (parent.width - self.width)/2 : self.inset;
-        y: root.icon-cell ? 0px : self.inset * 0.65;
-        width:root.icon-cell ? self.height : parent.width - 2*self.inset;
-        height:root.icon-cell ? parent.height - 18px : parent.height - 2*self.y;
-        border-radius:root.icon-cell ? self.height*0.32 : root.field ? 10px : root.primary ? 12px : self.height/2;
-        background: root.primary ? (area.has-hover ? Theme.accent.with-alpha(0.86) : Theme.accent)
-            : root.icon-cell ? Theme.accent.with-alpha(area.pressed ? 0.19 : area.has-hover ? 0.10 : 0)
-            : root.tab ? Theme.accent.with-alpha(area.has-hover ? 0.06 : 0)
-            : root.selected || area.has-hover ? Theme.selected : root.field ? Theme.field : root.disclosure ? Theme.soft : Theme.selected.with-alpha(0);
-        animate background { duration: Theme.reduce-motion || root.primary || root.disclosure ? 0ms : 110ms; easing:ease-out; }
-        border-width:key.has-focus || (root.icon-cell && root.selected) ? 1px : 0px; border-color:Theme.accent;
-    }
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-    forward-focus: key;
-    if root.settings: Image {
-        x:10px; y:(parent.height - 18px)/2; width:18px; height:18px;
-        source:@image-url("../design/icons/dayward-settings.svg");colorize:Theme.accent;
-    }
-    if root.add: Path {
-        x:16px; y:(parent.height - 14px)/2; width:14px; height:14px;
-        stroke:root.primary ? Theme.on-accent : Theme.accent; stroke-width:1.65px;
-        commands:"M7 0V14M0 7H14";
-    }
-    Text { x:root.settings || root.add ? 21px : 0px; width:parent.width - self.x - (root.disclosure ? 20px : 0px);
-        text:root.label; color:root.primary ? Theme.on-accent : root.tab && !root.selected ? Theme.muted : Theme.accent; font-size:13px;
-        font-weight:600; horizontal-alignment:center; vertical-alignment:center; }
-    if root.disclosure: Path {
-        x:parent.width - 24px; y:(parent.height - 6px)/2;
-        width:10px; height:6px; viewbox-width:10; viewbox-height:6;
-        stroke:Theme.accent; stroke-width:1.5px; fill:transparent;
-        MoveTo { x:0.5; y:1 + 4*root.turn; }
-        LineTo { x:5; y:5 - 4*root.turn; }
-        LineTo { x:9.5; y:1 + 4*root.turn; }
-    }
-    key := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
-            reject
-        }
-    }
-    area := TouchArea { clicked => { key.focus(); root.clicked(); } }
-}
-
-component Tabs inherits Rectangle {
-    in property <[string]> labels;
-    in property <int> active;
-    in property <bool> subtle;
-    callback choose(int);
-    height:36px;
-    private property <length> slot:root.width/max(1,root.labels.length);
-    background:root.subtle ? Theme.soft : transparent;
-    border-radius:18px;
-    Rectangle {
-        visible:root.active >= 0;
-        width:root.subtle ? root.slot - 6px : 44px; height:root.subtle ? 30px : 3px;
-        y:root.subtle ? 3px : parent.height + 8px; border-radius:self.height/2;
-        x:(root.slot - self.width)/2 + max(0,root.active) * root.slot;
-        background:root.subtle ? Theme.panel : Theme.accent;
-        animate x {duration:Theme.reduce-motion ? 0ms : 225ms; easing:cubic-bezier(0.23,1,0.32,1);}
-    }
-    for title[index] in root.labels: Action {
-        x:3px + index * root.slot; width:root.slot - 6px; y:root.subtle ? 3px : 0px;
-        control-height:root.subtle ? 30px : 36px; tab:true; selected:root.active == index;
-        label:title; clicked=>{root.choose(index);}
-    }
-}
-
-// Keep the children at their natural size. Only the viewport changes during a fold.
-component Fold inherits Rectangle {
-    in property <bool> expanded;
-    in property <length> extent;
-    private property <float> phase: root.expanded ? 1 : 0;
-    out property <float> progress: Theme.reduce-motion ? (root.expanded ? 1 : 0) : root.phase;
-    animate phase { duration: Theme.reduce-motion ? 0ms : root.expanded ? 235ms : 175ms;
-        easing:cubic-bezier(0.22,0.83,0.26,1); }
-    height:root.extent * root.progress;
-    clip:true;
-    Rectangle {
-        visible:root.progress > 0;
-        height:root.extent; y:(root.progress - 1)*6px;
-        opacity:min(1,root.progress * 1.6);
-        @children
-    }
-}
-
-component Meter inherits Rectangle {
-    in property <float> fraction;
-    in property <float> reveal;
-    in property <bool> warm;
-    private property <length> filled: self.width * clamp(root.fraction, 0, 1) * root.reveal;
-
-    height: 6px;
-    border-radius: self.height / 2;
-    clip: true;
-    background: root.warm ? Theme.track : Theme.accent.mix(Theme.surface,Theme.dark ? 0.24 : 0.15);
-    Rectangle {
-        x: 0px; y: 0px;
-        width: root.filled;
-        height: parent.height;
-        visible: self.width > 0px;
-        border-radius: min(self.width, self.height) / 2;
-        background: root.warm ? (Theme.dark ? #f2b16d : #c27437) : Theme.accent;
-    }
-}
+import { Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
+import { SpendRow, SpendingSummary, PaymentField } from "spending.slint";
 export struct DateParts { year:int, month:int, day:int }
 
 component WheelColumn inherits Rectangle {
@@ -282,35 +133,9 @@ component DateField inherits VerticalLayout {
     }
 }
 
-export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }
-export struct ImportRow { label:string, badge:MemberIcon, date:string, pinned:bool, note:string }
+export struct ImportRow { label:string, badge:MemberIcon, date:string, pinned:bool, note:string, paid:string, selectable:bool, selected:bool, comparison:string }
 export struct Row { source:int, pinned:bool, label:string, badge:MemberIcon, date:string, calendar:string, remaining:string, fraction:float, percent:int, progress-note:string, days:int, soon:bool, expired:bool }
 
-component MemberMark inherits Rectangle {
-    in property <MemberIcon> badge;
-    in property <length> side:32px;
-    width:root.side; min-height:root.side;
-    private property <color> tone:root.badge.key == "" ? Theme.accent : root.badge.tint;
-    private property <bool> custom:root.badge.payload!="";
-    private property <color> ink:Theme.dark ? root.tone.mix(#ffffff,0.46) : root.tone.mix(#111827,0.91);
-    Rectangle {
-        width:root.side; height:root.side; y:(parent.height - self.height) / 2;
-        border-radius:root.side * 0.29;
-        background:root.custom ? Theme.soft : Theme.dark ? root.tone.mix(#202328,0.24) : root.tone.mix(#ffffff,0.10);
-        if root.custom: Image {
-            width:parent.width; height:parent.height; source:root.badge.art; image-fit:contain;
-        }
-        if !root.custom && root.badge.key != "": Image {
-            width:root.side - 2 * round(root.side / 1px * 0.20) * 1px; height:self.width;
-            x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
-            image-fit:contain; source:root.badge.art; colorize:root.ink;
-        }
-        if root.badge.key == "": Text {
-            text:root.badge.title; color:root.ink; font-size:root.side * 0.52; font-weight:650;
-            horizontal-alignment:center; vertical-alignment:center;
-        }
-    }
-}
 component PlatformPicker inherits Rectangle {
     in property <[MemberIcon]> options;
     in property <MemberIcon> badge;
@@ -743,6 +568,8 @@ export component Board inherits Window {
  in property <bool> has-preferences;
  in property <string> backup-name;
  in property <int> add-count;
+ in property <int> payment-count;
+ callback toggle-payment(int);
  in property <[ImportRow]> import-rows;
  callback backup-file(bool);
  callback apply-import();
@@ -791,6 +618,17 @@ export component Board inherits Window {
  callback reset-wallpaper();
  callback open-data-folder();
  in-out property <bool> show-expired;
+ in-out property <string> paid-amount;
+ in-out property <string> payment-error;
+ in-out property <bool> payment-focus;
+ in-out property <string> renew-paid;
+ in property <string> member-total;
+ in property <string> spending-total;
+ in property <string> spending-count;
+ in property <[SpendRow]> spending-rows;
+ in-out property <bool> spending-open;
+ private property <bool> compact-dashboard: !root.editing && root.section==0 && root.spending-rows.length>0 && root.height<510px;
+ private property <bool> compact-renewal:root.editing && root.renewing && root.height<510px;
  in property <int> expired-count;
  in property <[Row]> expired-rows;
  in property <int> arrival:-1;
@@ -799,7 +637,7 @@ export component Board inherits Window {
  in-out property <int> focus-source:-1;
  // Slint scrolls focused children into view. Wait for the new viewport to have a size.
  private property <int> focus-target:-1;
- changed editing => {root.focus-target=-1;}
+ changed editing => {root.focus-target=-1;root.spending-open=false;}
  Timer {
      interval:16ms;
      running:!root.editing && root.section==0 && root.focus-source>=0;
@@ -921,7 +759,7 @@ export component Board inherits Window {
  callback create(); callback edit(int);callback commit();callback erase();callback desktop();
  // Independent axes let a second navigation reverse a transition without a queue.
  private property <int> section:root.settings-view ? 2 : root.desktop-view ? 1 : 0;
- changed section => {root.receipt="";root.focus-source=-1;}
+ changed section => {root.receipt="";root.focus-source=-1;root.spending-open=false;}
  changed open-date => {if root.open-date!=0 {root.more-options=false;root.confirming=false;}}
  changed more-options => {if root.more-options {root.open-date=0;}}
  private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
@@ -981,7 +819,7 @@ export component Board inherits Window {
        if e.text != Key.Escape { return reject; }
        if root.editing {
            if root.choosing-icon { root.back-from-icons(); }
-           else if root.renewing { root.renewing=false; }
+           else if root.renewing { root.renewing=false; root.payment-error="";root.payment-focus=false; }
            else if root.confirming { root.confirming=false; }
            else if root.open-date != 0 { root.open-date=0; }
            else if root.more-options { root.more-options=false; }
@@ -991,6 +829,7 @@ export component Board inherits Window {
        else if root.settings-view && (root.backup-view || root.reminder-view) { root.backup-view=false; root.reminder-view=false; }
        else if root.style-view { root.style-view=false; }
        else if root.settings-view || root.desktop-view { root.settings-view=false; root.desktop-view=false; }
+       else if root.spending-open {root.spending-open=false;}
        else if root.filter==0 && root.show-expired { root.show-expired=false; }
        else { return reject; }
        accept
@@ -1001,8 +840,9 @@ export component Board inherits Window {
    opacity:1 - 0.20 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
    padding-left:24px; padding-right:24px;
-   padding-top:root.tight-form ? 8px : 24px; padding-bottom:root.tight-form ? 8px : 24px;
-   spacing:root.tight-form ? 6px : 12px;
+   padding-top:root.tight-form ? 8px : root.compact-dashboard || root.compact-renewal ? 12px : 24px;
+   padding-bottom:root.tight-form ? 8px : root.compact-dashboard || root.compact-renewal ? 12px : 24px;
+   spacing:root.tight-form ? 6px : root.compact-dashboard || root.compact-renewal ? 8px : 12px;
    if !root.editing: HorizontalLayout {
        spacing:8px;
        Text {
@@ -1141,6 +981,10 @@ export component Board inherits Window {
        }
      }
    }
+   if !root.editing && root.section==0 && root.spending-rows.length>0: SpendingSummary {
+       entries:root.spending-rows; amount:root.spending-total; count:root.spending-count;
+       expanded <=> root.spending-open; available:root.height - (root.compact-dashboard ? 315px : 347px);
+   }
    if root.settings-view && root.reminder-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
@@ -1195,7 +1039,7 @@ export component Board inherits Window {
                        Text { text:"本机 · " + root.all-rows.length + " 项会员"; color:Theme.ink; font-size:16px; font-weight:650; vertical-alignment:center; }
                        Action { width:108px; label:"导出备份"; primary:true; clicked=>{root.backup-file(true);} }
                    }
-                   Text { text:"会员和偏好将保存为明文 JSON 文件，请妥善保管。"; color:Theme.muted; }
+                   Text { text:"会员、实付金额和偏好将保存为明文 JSON，请妥善保管。"; color:Theme.muted; wrap:word-wrap; }
                }
            }
            HorizontalLayout {
@@ -1229,7 +1073,7 @@ export component Board inherits Window {
        }
        Text {
            text:root.replace-all ? "将用备份中的 " + root.import-rows.length + " 项覆盖本机全部 " + root.all-rows.length + " 项会员。"
-               : "新增 " + root.add-count + " 项，跳过 " + (root.import-rows.length - root.add-count) + " 项同名且到期日相同的会员。";
+               : "新增 " + root.add-count + " 项，更新 " + root.payment-count + " 项消费。金额冲突时默认保留本机记录。";
            color:root.replace-all ? Theme.warn : Theme.muted; wrap:word-wrap;
        }
        if root.replace-all && root.has-preferences: CheckBox {
@@ -1239,13 +1083,21 @@ export component Board inherits Window {
            vertical-stretch:1;
            VerticalLayout {
                alignment:LayoutAlignment.start; spacing:2px; padding-right:8px;
-               for item in root.import-rows: HorizontalLayout {
+               for item[i] in root.import-rows: HorizontalLayout {
                    height:44px; spacing:10px;
                    MemberMark { side:28px; badge:item.badge; }
                    Text { text:item.label; vertical-alignment:center; color:Theme.ink; overflow:elide; horizontal-stretch:1; }
-                   Text { text:item.date; vertical-alignment:center; color:Theme.muted; }
-                   Text { text:root.replace-all ? (item.pinned ? "桌面卡" : "恢复") : item.note;
-                       width:108px; horizontal-alignment:right; vertical-alignment:center; color:Theme.accent; }
+                   VerticalLayout {
+                       alignment:LayoutAlignment.center;spacing:2px;
+                       Text { text:item.date; color:Theme.muted;horizontal-alignment:right; }
+                       if item.paid!="": Text {text:item.selectable && !root.replace-all ? item.comparison : "累计 ¥ "+item.paid;color:Theme.ink;font-size:12px;horizontal-alignment:right;}
+                   }
+                   if item.selectable && !root.replace-all: CheckBox {
+                       width:122px; checked:item.selected; text:item.note;
+                       toggled=>{root.toggle-payment(i);}
+                   }
+                   if !item.selectable || root.replace-all: Text { text:root.replace-all ? (item.pinned ? "桌面卡" : "恢复") : item.note;
+                       width:122px; horizontal-alignment:right; vertical-alignment:center; color:Theme.accent; }
                }
            }
        }
@@ -1254,7 +1106,7 @@ export component Board inherits Window {
            height:36px; spacing:8px;
            Text { text:"确认前不会更改本机数据"; color:Theme.muted; vertical-alignment:center; horizontal-stretch:1; overflow:elide; }
            Action { width:76px; label:"取消"; clicked=>{root.cancel-import();} }
-           if root.replace-all || root.add-count>0: Action {
+           if root.replace-all || root.add-count>0 || root.payment-count>0: Action {
                width:108px; primary:true; label:root.replace-all ? "确认替换" : "确认导入"; clicked=>{root.apply-import();}
            }
        }
@@ -1347,8 +1199,8 @@ export component Board inherits Window {
          Rectangle {
              border-radius:14px; border-width:1px; border-color:Theme.line; background:root.surface-tone;
              VerticalLayout {
-                 padding:root.height < 510px ? 14px : 18px;
-                 spacing:root.height < 510px ? 10px : 16px;
+                 padding:root.height < 510px ? 12px : 18px;
+                 spacing:root.height < 510px ? 8px : 16px;
                  HorizontalLayout {
                      height:36px; spacing:9px;
                      Text { text:"快捷续费"; color:Theme.ink; font-size:24px; font-weight:650; vertical-alignment:center; horizontal-stretch:1; }
@@ -1389,6 +1241,11 @@ export component Board inherits Window {
                      LineEdit { placeholder-text:"正整数"; text <=> root.custom-amount; edited=>{root.message="";} }
                      ComboBox { width:90px; model:["天","月","年"]; current-index <=> root.custom-unit;
                          selected=>{root.message="";} }
+                 }
+                 PaymentField {
+                     label:"续费实付"; note:"另记一笔，留空跳过"; amount <=> root.renew-paid;
+                     error:root.payment-error; focus-requested <=> root.payment-focus;
+                     changed-value=>{root.message="";root.payment-error="";}
                  }
                  Text { text:root.renew-hint; color:Theme.muted; wrap:word-wrap; font-size:13px; }
              }
@@ -1585,6 +1442,13 @@ export component Board inherits Window {
                          text: "预计到期  " + root.period-preview(root.start, root.period-amount, root.period-unit);
                          color: Theme.accent; font-size: 13px;
                      }
+                     if root.open-date==0 || root.height>=590px: PaymentField {
+                         label:root.existing ? "当期实付" : "订阅实付";
+                         note:root.member-total=="" ? "留空不计入统计" : "累计 ¥ "+root.member-total;
+                         amount <=> root.paid-amount;
+                         error:root.payment-error; focus-requested <=> root.payment-focus;
+                         changed-value=>{root.message="";root.payment-error="";root.confirming=false;}
+                     }
                  }
              }
          }
@@ -1592,6 +1456,7 @@ export component Board inherits Window {
  }
  if !root.editing && root.message != "": Text { text: root.message; color: Theme.warn; wrap: word-wrap; }
  if root.editing: Rectangle {
+     vertical-stretch:0;
      border-radius:14px;
      background:root.message!="" ? Theme.paper : root.board-acrylic-active || root.frosted-board || (root.more-options && !root.renewing && !root.choosing-icon) ? Theme.panel : transparent;
      animate background {duration:Theme.reduce-motion ? 0ms : 165ms; easing:ease-out;}
@@ -1627,10 +1492,11 @@ export component Board inherits Window {
                  width:114px; disclosure:true; upward:true; expanded:root.more-options; label:"更多选项";
                  clicked => {root.more-options=!root.more-options;root.open-date=0;root.confirming=false;}
              }
-             Text { text:root.renewing ? "同步保存本地资料，不会扣费" : ""; color:Theme.muted;
+             Text { text:root.renewing ? "同步保存本地资料，不会扣费" : root.confirming && root.member-total!="" ? "同时移除 ¥ "+root.member-total+" 消费记录" : "";
+                 color:root.confirming ? Theme.warn : Theme.muted;
                  font-size:12px; horizontal-stretch:1; vertical-alignment:center; wrap:word-wrap; }
              Action { width:82px; label:root.renewing ? "返回资料" : "取消"; clicked => {
-                 if root.renewing {root.renewing=false;} else {root.editing=false;}
+                 if root.renewing {root.renewing=false;root.payment-error="";root.payment-focus=false;} else {root.editing=false;}
                  root.message="";
              } }
              Action { width:100px; primary:true; label:root.renewing ? "确认续费" : "保存会员"; clicked => { root.commit(); } }

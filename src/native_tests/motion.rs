@@ -17,6 +17,7 @@ pub(super) fn seed() {
     {
         let end = today() + chrono::Duration::days(days);
         data.members.push(store::Member {
+            uid: None,
             id: i as u64 + 1,
             name: name.into(),
             start: Some(end - chrono::Days::new(30)),
@@ -26,6 +27,7 @@ pub(super) fn seed() {
             pinned: i == 0,
             period: None,
             reminded_days: vec![],
+            payments: Default::default(),
         });
     }
     store::save(&data).unwrap();
