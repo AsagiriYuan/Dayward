@@ -17,7 +17,9 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-开发版采用「水彩手帐」布局。以下截图来自本地预览版 3，公开下载仍为预览版 1。
+**版本说明**　本页截图和功能说明对应 `main` 分支的预览版 3。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
+
+要试用开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
 
 ## 记下一个日期就能开始
 
