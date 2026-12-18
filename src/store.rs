@@ -354,13 +354,14 @@ pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
 }
 
 fn atomic_write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut temporary_name = dest.file_name().unwrap().to_os_string();
-    temporary_name.push(".tmp");
-    let tmp = dest.with_file_name(temporary_name);
-    let mut file = fs::File::create(&tmp)?;
+    // A stale or locked .tmp must never be truncated. Keep the staging file
+    // beside the destination so replacement is atomic on the same volume.
+    let mut file = tempfile::Builder::new()
+        .prefix(".dayward-")
+        .tempfile_in(dest.parent().unwrap())?;
     file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
+    file.as_file().sync_all()?;
+    let tmp = file.into_temp_path();
 
     let wide = |p: &Path| {
         p.as_os_str()
@@ -397,6 +398,85 @@ pub fn ratio(m: &Member, now: NaiveDate) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interrupted_staging_file_cannot_replace_a_valid_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        let Startup::Ready(mut store) = startup_at(path.clone()).unwrap() else {
+            panic!()
+        };
+        store.appearance = 0;
+        save_at(&path, &store).unwrap();
+        let original = fs::read(&path).unwrap();
+        let partial = dir.path().join("members.json.tmp");
+        fs::write(&partial, b"{").unwrap();
+        let Startup::Ready(reopened) = startup_at(path.clone()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(reopened.appearance, 0);
+        store.appearance = 1;
+        save_at(&path, &store).unwrap();
+        assert_eq!(fs::read(&partial).unwrap(), b"{");
+        assert_eq!(fs::read(path.with_extension("bak")).unwrap(), original);
+        assert_eq!(decode(&fs::read(path).unwrap()).unwrap().appearance, 1);
+    }
+
+    #[test]
+    fn blocked_replacement_keeps_the_original_and_cleans_staging_files() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        let Startup::Ready(mut store) = startup_at(path.clone()).unwrap() else {
+            panic!()
+        };
+        store.appearance = 0;
+        save_at(&path, &store).unwrap();
+        let original = fs::read(&path).unwrap();
+        // Allow reads while denying delete/rename on the destination.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        store.appearance = 1;
+        assert!(save_at(&path, &store).is_err());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::read(path.with_extension("bak")).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        drop(lock);
+        save_at(&path, &store).unwrap();
+        assert_eq!(decode(&fs::read(path).unwrap()).unwrap().appearance, 1);
+    }
+
+    #[test]
+    fn read_only_backup_blocks_the_save_before_primary_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        let backup = path.with_extension("bak");
+        let Startup::Ready(mut store) = startup_at(path.clone()).unwrap() else {
+            panic!()
+        };
+        for scheme in [0, 1] {
+            store.appearance = scheme;
+            save_at(&path, &store).unwrap();
+        }
+        let current = fs::read(&path).unwrap();
+        let previous = fs::read(&backup).unwrap();
+        let permissions = fs::metadata(&backup).unwrap().permissions();
+        let mut locked = permissions.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&backup, locked).unwrap();
+        store.appearance = 2;
+        let result = save_at(&path, &store);
+        fs::set_permissions(&backup, permissions).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read(&path).unwrap(), current);
+        assert_eq!(fs::read(&backup).unwrap(), previous);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        save_at(&path, &store).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), current);
+    }
+
     #[test]
     fn recovers_only_a_verified_backup_and_preserves_original_bytes() {
         let scratch = tempfile::tempdir().unwrap();
