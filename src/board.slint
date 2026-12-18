@@ -1,6 +1,7 @@
+import { Sprig, PaperSwitch, PaperHeading, MaterialSelector } from "paper.slint";
 import { Button, LineEdit, CheckBox, ScrollView, Palette, ComboBox, Slider } from "std-widgets.slint";
 import { Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
-import { SpendRow, Ledger, LedgerLink, PaymentField } from "spending.slint";
+import { SpendRow, ReceiptLine, Ledger, LedgerLink, PaymentField } from "spending.slint";
 import { CalendarCell, Sidebar, JournalHeader, JournalFilters } from "journal.slint";
 export struct DateParts { year:int, month:int, day:int }
 
@@ -29,7 +30,7 @@ component WheelColumn inherits Rectangle {
     border-radius: 10px;
     border-width: 1px;
     border-color: keys.has-focus ? Theme.accent : Theme.line;
-    background: touch.has-hover ? Theme.selected : Theme.soft;
+    background:touch.has-hover ? Theme.panel : Theme.soft;
     accessible-role: spinbox;
     accessible-label: root.unit;
     accessible-value: "" + root.value;
@@ -39,7 +40,7 @@ component WheelColumn inherits Rectangle {
 
     Rectangle {
         x: 5px; width: parent.width - 10px; y: 30px; height: 28px;
-        border-radius: 6px; background: Theme.selected;
+        border-radius:8px;background:Theme.selected;
     }
     Rectangle {
         x: 5px; y: 6px; width: parent.width - 28px; height: 76px; clip: true;
@@ -53,8 +54,8 @@ component WheelColumn inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
             color: abs(self.number - root.position) < 0.5 ? Theme.accent : Theme.muted;
-            font-size: 16px;
-            font-weight: 600;
+            font-family:"Georgia";font-size:17px;
+            font-weight:600;
         }
     }
     Text {
@@ -265,38 +266,33 @@ component CardFace inherits Rectangle {
         padding-top: Deck.compact ? 8px : 11px;
         padding-bottom: Deck.compact ? 8px : 11px;
         spacing: Deck.compact ? 3px : 4px;
-        if !Deck.compact: HorizontalLayout {
-            spacing:7px;
-            MemberMark {badge:root.item.badge; side:Deck.size-index == 2 ? 24px : 20px;}
-            Text {
-                text:root.item.label; color:root.ink; font-weight:650; font-size:root.label-size;
-                vertical-alignment:center; overflow:elide;
+        HorizontalLayout {
+            spacing:8px;
+            MemberMark {badge:root.item.badge;side:Deck.compact ? 18px : Deck.size-index==2 ? 25px : 21px;}
+            Text {text:root.item.label;color:root.ink;font-size:root.label-size;font-weight:600;
+                horizontal-stretch:1;vertical-alignment:center;overflow:elide;}
+            if Deck.compact: Text {text:root.item.remaining;color:root.headline;font-size:root.label-size + 2px;
+                font-weight:650;vertical-alignment:center;max-width:parent.width*0.55;overflow:elide;}
+            if !Deck.compact && root.item.soon && root.item.days>0: Text {
+                text:"即将到期";font-size:12px;color:root.headline;vertical-alignment:center;
             }
         }
-        HorizontalLayout {
+        if !Deck.compact: HorizontalLayout {
             spacing:6px;
-            if Deck.compact: MemberMark {badge:root.item.badge; side:18px;}
-            if Deck.compact: Text {
-                text:root.item.label; color:root.ink; font-weight:650; font-size:root.label-size;
-                overflow:elide; vertical-alignment:center; horizontal-stretch:1;
-            }
-            Text {
-                text:root.item.remaining; color:root.headline; font-weight:650;
-                font-size:Deck.compact ? root.label-size + 2px : root.number-size;
-                horizontal-alignment:Deck.compact ? right : left;
-                vertical-alignment:center; horizontal-stretch:Deck.compact ? 0 : 1;
-            }
+            if root.item.days>0: Text {text:root.item.days;color:root.headline;
+                font-family:"Georgia";font-size:root.number-size + 7px;vertical-alignment:center;}
+            Text {text:root.item.days>0 ? "天" : root.item.remaining;
+                color:root.headline;font-size:root.item.days>0 ? 15px : root.number-size - 4px;
+                font-weight:600;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
+            if root.item.days>0: Sprig {ink:root.headline;opacity:0.58;width:root.number-size*1.95;height:root.number-size*1.4;}
         }
         HorizontalLayout {
             spacing:4px;
-            Text {
-                text:root.item.date+" 到期"; font-size:Deck.size-index == 2 ? 13px : 12px;
-                color:root.detail; vertical-alignment:center;
-            }
-            if root.item.fraction>=0: Text {
-                text:root.item.percent + "%"; font-size:12px; color:root.detail;
-                horizontal-alignment:right; vertical-alignment:center;
-            }
+            Text {text:(root.item.calendar=="" ? root.item.date : root.item.calendar)+" 到期";
+                font-size:Deck.size-index == 2 ? 13px : 12px;color:root.detail;
+                vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
+            if root.item.fraction>=0: Text {text:root.item.percent+"%";font-size:12px;color:root.detail;
+                horizontal-alignment:right;vertical-alignment:center;}
         }
         if root.item.fraction>=0: Meter {
             height:Deck.compact ? 3px : 4px; fraction:root.item.fraction; reveal:1; warm:root.item.soon;
@@ -334,20 +330,6 @@ component StylePreview inherits Rectangle {
     }
 }
 
-component MaterialSelector inherits HorizontalLayout {
-    in property <string> label;
-    in-out property <int> material;
-    callback selected();
-    height:36px; spacing:12px;
-    Text { text:root.label; vertical-alignment:center; color:Theme.ink; }
-    ComboBox {
-        width:156px; model:["纯色","Windows Acrylic","壁纸磨砂"];
-        current-index <=> root.material;
-        selected => { root.selected(); }
-    }
-}
-
-// A quiet horizon behind the nearest membership. Its aspect ratio stays fixed.
 component NoMembers inherits Rectangle {
     in property <int> filter;
     in property <bool> empty;
@@ -433,7 +415,7 @@ component MemberTile inherits Rectangle {
     enter:=FocusScope {
         key-pressed(e) => { if e.text==Key.Return || e.text==" " {root.open();return accept;} reject }
     }
-    hit:=TouchArea {clicked=>{root.open();}}
+    hit:=TouchArea {mouse-cursor:pointer;clicked=>{root.open();}}
 }
 
 component PinRow inherits Rectangle {
@@ -664,6 +646,7 @@ export component Board inherits Window {
  in-out property <bool> has-start;
  in-out property <int> open-date;
  in-out property <bool> more-options;
+ pure callback validity-hint(string) -> string;
  pure callback period-preview(DateParts,string,int) -> string;
  callback begin-renewal();
  in-out property <bool> renewing;
@@ -694,7 +677,7 @@ export component Board inherits Window {
  in property <int> soon-count;
  in-out property <int> bill-source:-1;
  in property <string> bill-title;
- in property <[string]> bill-entries;
+ in property <[ReceiptLine]> bill-entries;
  callback open-receipts(int);
  pure callback landscape(bool)-> image;
  callback turn-month(int);
@@ -799,16 +782,15 @@ export component Board inherits Window {
        spacing:6px;
        Text {text:root.settings-view ? "设置" : "桌面组件";font-size:22px;font-weight:700;
            font-family:"Noto Serif SC";color:Theme.accent;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
-       if root.desktop-view: Action { width:88px;label:"显示内容";selected:!root.style-view;
-           clicked=>{root.style-view=false;root.message="";} }
-       if root.desktop-view: Action { width:88px;label:"卡片样式";selected:root.style-view;
-           clicked=>{root.style-view=true;root.message="";} }
-       if root.settings-view: Action { width:78px;label:"通用";selected:!root.reminder-view && !root.backup-view;
-           clicked=>{root.reminder-view=false;root.backup-view=false;root.message="";root.read-login();} }
-       if root.settings-view: Action { width:96px;label:"到期提醒";selected:root.reminder-view;
-           clicked=>{root.reminder-view=true;root.backup-view=false;root.message="";} }
-       if root.settings-view: Action { width:108px;label:"备份与恢复";selected:root.backup-view;
-           clicked=>{root.reminder-view=false;root.backup-view=true;root.message="";} }
+       if root.desktop-view: Tabs {
+           width:196px;subtle:true;labels:["显示内容","卡片样式"];active:root.style-view ? 1 : 0;
+           choose(i)=>{root.style-view=i==1;root.message="";}
+       }
+       if root.settings-view: Tabs {
+           width:294px;subtle:true;labels:["通用","到期提醒","备份与恢复"];
+           active:root.backup-view ? 2 : root.reminder-view ? 1 : 0;
+           choose(i)=>{root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
+       }
    }
    if !root.editing && root.desktop-view && root.style-view: ScrollView {
        vertical-stretch:1;
@@ -818,19 +800,36 @@ export component Board inherits Window {
            HorizontalLayout {
                height:36px; spacing:4px;
                Text { text:"卡片尺寸"; color:Theme.ink; vertical-alignment:center; }
-               for label[i] in ["小","标准","大"]: Action {
-                   width:74px; label:label; selected:Deck.size-index == i;
-                   clicked => { Deck.size-index = i; root.save-style(false); }
+               Tabs { width:232px;subtle:true;labels:["小","标准","大"];active:Deck.size-index;
+                   choose(i)=>{Deck.size-index=i;root.save-style(false);}
                }
            }
            HorizontalLayout {
                height:36px; spacing:16px;
                Text { text:"背景透明度"; color:Theme.ink; vertical-alignment:center; }
-               Slider {
-                   minimum:0; maximum:30; step:1; value <=> Deck.transparency;
-                   accessible-label:"背景透明度";
-                   changed(value) => { root.preview-transparency(round(value)); }
-                   released(value) => { Deck.transparency=round(value); root.save-style(true); }
+               Rectangle {
+                   horizontal-stretch:1;
+                   track:=Rectangle {
+                       width:parent.width - 20px;height:4px;border-radius:2px;background:Theme.line;
+                       Rectangle {x:0;width:parent.width * Deck.transparency / 30;border-radius:2px;background:Theme.accent;}
+                   }
+                   Rectangle {
+                       width:18px;height:18px;border-radius:9px;background:Theme.accent;
+                       border-color:Theme.surface;border-width:3px;
+                       x:track.x + track.width * Deck.transparency / 30 - self.width/2;
+                   }
+                   if slide.has-focus: Rectangle {
+                       width:24px;height:24px;border-radius:12px;border-width:1px;border-color:Theme.accent;
+                       x:track.x + track.width * Deck.transparency / 30 - self.width/2;
+                   }
+                   slide:=Slider {
+                       // Keep Slint's keyboard, pointer and accessibility behavior.
+                       opacity:0; width:parent.width; height:parent.height;
+                       minimum:0; maximum:30; step:1; value <=> Deck.transparency;
+                       accessible-label:"背景透明度";
+                       changed(value) => { root.preview-transparency(round(value)); }
+                       released(value) => { Deck.transparency=round(value); root.save-style(true); }
+                   }
                }
                Text { width:40px; text:round(Deck.transparency) + "%"; color:Theme.ink;
                    horizontal-alignment:right; vertical-alignment:center; }
@@ -838,7 +837,7 @@ export component Board inherits Window {
            Rectangle { height:1px; background:Theme.line; }
            HorizontalLayout {
                height:36px; spacing:12px;
-               CheckBox { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
+               PaperSwitch { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
                Text { text:Deck.compact ? "名称与倒计时并排" : "突出剩余天数"; color:Theme.muted;
                    vertical-alignment:center; font-size:12px; horizontal-stretch:1; }
                Action { width:108px; label:"恢复默认样式"; clicked=>{ root.reset-style(); } }
@@ -870,7 +869,7 @@ export component Board inherits Window {
        Rectangle { height:1px; background:Theme.line; }
        HorizontalLayout {
            height:36px; spacing:12px;
-           CheckBox {
+           PaperSwitch {
                text:"锁定位置"; checked <=> root.desktop-locked;
                toggled => { root.lock-desktop(self.checked); }
            }
@@ -930,7 +929,7 @@ export component Board inherits Window {
                    padding-left:18px; padding-right:16px; alignment:LayoutAlignment.center; spacing:6px;
                    HorizontalLayout {
                        height:36px; spacing:8px;
-                       CheckBox { text:"启用到期提醒"; checked <=> root.reminders-enabled;
+                       PaperSwitch { text:"启用到期提醒"; checked <=> root.reminders-enabled;
                            toggled=>{root.save-reminders();} }
                        Rectangle {horizontal-stretch:1;}
                        if root.reminders-enabled: Action { width:96px;label:"测试通知";
@@ -1049,17 +1048,17 @@ export component Board inherits Window {
    if root.settings-view && !root.reminder-view && !root.backup-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
-           padding-right:12px; spacing:8px; alignment:LayoutAlignment.start;
+           padding-right:12px; spacing:7px; alignment:LayoutAlignment.start;
            HorizontalLayout {
                height:36px;
-               Text {text:"启动";color:Theme.ink;font-weight:650;font-size:15px;vertical-alignment:center;}
+               PaperHeading {title:"启动";horizontal-stretch:1;}
                Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
            }
            HorizontalLayout {
-               alignment:LayoutAlignment.start; spacing:28px;
-               CheckBox { text:"登录 Windows 时启动循日"; checked <=> root.login-enabled;
+               alignment:LayoutAlignment.start; spacing:12px;
+               PaperSwitch { text:"登录 Windows 时启动循日"; checked <=> root.login-enabled;
                    enabled:!root.login-blocked; toggled=>{root.save-login();} }
-               CheckBox { text:"静默启动"; checked <=> root.quiet-login;
+               PaperSwitch { text:"静默启动"; checked <=> root.quiet-login;
                    enabled:root.login-enabled && !root.login-blocked; toggled=>{root.save-login();} }
            }
            Text { text:root.login-status != "" ? root.login-status
@@ -1067,22 +1066,20 @@ export component Board inherits Window {
                    : root.login-enabled ? "登录后打开会员看板，恢复已开启的桌面卡和提醒。"
                    : "仅影响当前 Windows 用户，手动打开循日时始终显示看板。";
                color:root.login-status == "" ? Theme.muted : Theme.warn; font-size:12px; wrap:word-wrap; }
-           Rectangle { height:1px; background:Theme.line; }
-           Text { text:"外观"; color:Theme.ink; font-weight:650; font-size:15px; }
+           PaperHeading {title:"外观";}
            HorizontalLayout {
                height:36px; spacing:12px;
                Text { text:"软件主题"; vertical-alignment:center; color:Theme.ink; }
-               ComboBox { width:142px; model:["浅色","深色","跟随系统","跟随时间"];
-                   current-index <=> root.appearance; selected=>{root.appearance-changed();} }
+               Tabs {width:min(330px,root.width - root.rail-width - 130px);subtle:true;labels:["浅色","深色","跟随系统","跟随时间"];
+                   active:root.appearance;choose(i)=>{root.appearance=i;root.appearance-changed();}}
            }
            HorizontalLayout {
                alignment:LayoutAlignment.start; spacing:12px;
-               CheckBox { text:"Material 3 动态配色"; checked <=> root.dynamic-colors; toggled=>{root.appearance-changed();} }
-               Text { text:"使用 Windows 强调色"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
+               PaperSwitch { text:"动态配色"; checked <=> root.dynamic-colors; toggled=>{root.appearance-changed();} }
+               Text { text:"随 Windows 强调色变化"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
            }
 
-           Rectangle { height:1px; background:Theme.line; }
-           Text { text:"磨砂与壁纸"; color:Theme.ink; font-weight:650; font-size:15px; }
+           PaperHeading {title:"磨砂与壁纸";}
            MaterialSelector {
                label:"主界面背景"; material <=> root.board-material;
                selected => { root.appearance-changed(); }
@@ -1091,7 +1088,7 @@ export component Board inherits Window {
                text:"系统 Acrylic 暂不可用，当前使用壁纸磨砂";
                color:Theme.muted; font-size:12px; wrap:word-wrap;
            }
-           if root.wallpaper-glass: CheckBox {
+           if root.wallpaper-glass: PaperSwitch {
                text:"实时跟随 Wallpaper Engine 壁纸";
                checked <=> root.live-wallpaper;
                toggled => { root.appearance-changed(); }
@@ -1106,8 +1103,7 @@ export component Board inherits Window {
                Action { width:108px; label:"选择壁纸截图"; clicked=>{root.choose-wallpaper();} }
            }
 
-           Rectangle { height:1px; background:Theme.line; }
-           Text { text:"桌面组件"; color:Theme.ink; font-weight:650; font-size:15px; }
+           PaperHeading {title:"桌面组件";}
            HorizontalLayout {
                height:36px; spacing:12px;
                Text { text:root.desktop-count == 0 ? "还没有选择要显示的会员" : "已选 " + root.desktop-count + " 张卡片";
@@ -1140,7 +1136,8 @@ export component Board inherits Window {
        background:#15281d40;
        TouchArea {}
        Rectangle {
-       x:parent.width - self.width + max(0,root.lift)*16px;
+       x:parent.width - self.width + min(1,max(0,root.lift))*22px;
+       opacity:1 - min(1,max(0,root.lift))*0.12;
        width:root.editor-width;height:parent.height; background:Theme.surface;
        VerticalLayout {
        padding-left:20px;padding-right:16px;
@@ -1157,7 +1154,7 @@ export component Board inherits Window {
                  spacing:root.height < 510px ? 8px : 16px;
                  HorizontalLayout {
                      height:36px; spacing:9px;
-                     Text { text:"快捷续费"; color:Theme.ink; font-size:24px; font-weight:650; vertical-alignment:center; horizontal-stretch:1; }
+                     Text { text:"快捷续费"; color:Theme.accent;font-family:"Noto Serif SC"; font-size:24px; font-weight:750; vertical-alignment:center; horizontal-stretch:1; }
                      MemberMark {badge:root.draft-icon; side:26px;}
                      Text { text:root.member-name; color:Theme.muted; font-size:14px; overflow:elide;
                          horizontal-alignment:left; vertical-alignment:center; horizontal-stretch:0; }
@@ -1291,10 +1288,7 @@ export component Board inherits Window {
          alignment: LayoutAlignment.start;
          padding-right:12px; padding-bottom:root.tight-form ? 0px : 4px;
          Rectangle {
-             border-radius:18px;
-             border-width:1px;
-             border-color:Theme.edge;
-             background:Theme.panel;
+             background:Theme.surface;
              VerticalLayout {
                  padding-left:root.tight-form ? 12px : 16px; padding-right:root.tight-form ? 12px : 16px;
                  padding-top:root.tight-form ? 8px : 16px; padding-bottom:root.tight-form ? 8px : 16px;
@@ -1303,8 +1297,9 @@ export component Board inherits Window {
                      height:root.tight-form ? 32px : 36px;
                      Text {
                          text:root.existing ? "会员资料" : "添加会员";
-                         color:Theme.ink; font-size:24px; font-weight:650; vertical-alignment:center;
+                         color:Theme.accent;font-family:"Noto Serif SC";font-size:24px;font-weight:750; vertical-alignment:center;
                      }
+                     if !root.existing: Sprig {width:48px;height:32px;opacity:0.64;}
                      if root.existing: Action { width:102px; control-height:root.tight-form ? 32px : 36px;
                          label:"快捷续费"; selected:true;field:true;
                          clicked=>{root.begin-renewal();} }
@@ -1361,7 +1356,7 @@ export component Board inherits Window {
                      spacing:root.tight-form ? 5px : 8px;
                      HorizontalLayout {
                          spacing: 12px;
-                         Text { text: "会员有效期"; color: Theme.ink; font-size:14px; font-weight: 650; vertical-alignment: center; }
+                         PaperHeading { title:"有效期";horizontal-stretch:1;}
                          Tabs {
                              width:216px;subtle:true; labels:["指定到期日","按周期计算"];active:root.date-mode;
                              choose(mode) => { if root.date-mode!=mode {root.date-mode=mode;root.open-date=0;root.confirming=false;} }
@@ -1392,16 +1387,19 @@ export component Board inherits Window {
                          LineEdit { placeholder-text: "周期数"; text <=> root.period-amount; }
                          ComboBox { width: 85px; model:["天","月","年"]; current-index <=> root.period-unit; }
                      }
-                     if root.date-mode == 1: Text {
-                         text: "预计到期  " + root.period-preview(root.start, root.period-amount, root.period-unit);
-                         color: Theme.accent; font-size: 13px;
-                     }
+
                      if root.open-date==0 || root.height>=590px: PaymentField {
                          label:root.existing ? "当期实付" : "订阅实付";
                          note:root.member-total=="" ? "留空不计入统计" : "累计 ¥ "+root.member-total;
                          amount <=> root.paid-amount;
                          error:root.payment-error; focus-requested <=> root.payment-focus;
                          changed-value=>{root.message="";root.payment-error="";root.confirming=false;}
+                     }
+                     if root.open-date==0 || root.date-mode==1: Rectangle {
+                         height:root.tight-form ? 36px : 44px; border-radius:10px;
+                         background:Theme.soft;
+                         Text {x:12px;width:parent.width - 24px;vertical-alignment:center;overflow:elide;
+                             text:root.validity-hint(root.day-stamp);font-size:13px;color:Theme.accent;}
                      }
                  }
              }
@@ -1421,7 +1419,7 @@ export component Board inherits Window {
              expanded:root.more-options; extent:44px;
              HorizontalLayout {
                  height:36px; padding-left:10px; spacing:6px;
-                 CheckBox { text:"设为桌面卡"; checked <=> root.pinned; }
+                 PaperSwitch { text:"设为桌面卡"; checked <=> root.pinned; }
                  Rectangle {horizontal-stretch:1;}
                  if root.date-mode==0 && root.has-start: Action {
                      width:104px; label:"清除开通日";

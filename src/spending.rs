@@ -1,7 +1,7 @@
 //! Amounts are actual payments in fen. Neither dates nor periods imply a charge.
-use crate::{Board, Row, SpendRow, store::Store};
+use crate::{Board, ReceiptLine, Row, SpendRow, store::Store};
 use serde::{Deserialize, Serialize};
-use slint::{ModelRc, VecModel};
+use slint::{ModelExt, ModelRc, VecModel};
 
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -99,18 +99,25 @@ fn yuan(fen: u128) -> String {
 }
 
 impl Payments {
-    pub fn lines(&self) -> ModelRc<slint::SharedString> {
-        let current = self
-            .current
-            .iter()
-            .map(|c| format!("当期实付    ¥ {}", yuan(c.1.into())).into());
+    pub fn lines(&self) -> ModelRc<ReceiptLine> {
+        // Only format the visible entries, even with long imported histories.
+        let current = self.current.iter().map(|c| (0, c.1));
         let history = self
             .prior
             .iter()
             .enumerate()
             .rev()
-            .map(|(i, c)| format!("历史第 {} 笔    ¥ {}", i + 1, yuan(c.1.into())).into());
-        ModelRc::new(VecModel::from(current.chain(history).collect::<Vec<_>>()))
+            .map(|(i, c)| (i + 1, c.1));
+        let values = VecModel::from(current.chain(history).collect::<Vec<_>>());
+        ModelRc::new(values.map(|(index, fen)| ReceiptLine {
+            label: if index == 0 {
+                "当期实付".into()
+            } else {
+                format!("历史第 {index} 笔").into()
+            },
+            amount: yuan(fen.into()).into(),
+            current: index == 0,
+        }))
     }
     pub fn is_empty(&self) -> bool {
         self.count() == 0
@@ -245,6 +252,27 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<Payments>(value).is_err());
         }
+    }
+
+    #[test]
+    fn long_ledger_keeps_current_first_then_newest_history_without_renumbering() {
+        use slint::Model;
+        let payments = Payments {
+            current: Some(Charge(Uuid::from_u128(10001), 0)),
+            prior: (1..=10000)
+                .map(|i| Charge(Uuid::from_u128(i as u128), i))
+                .collect(),
+        };
+        let lines = payments.lines();
+        assert_eq!(lines.row_count(), 10001);
+        let first = lines.row_data(0).unwrap();
+        assert!(first.current);
+        assert_eq!(first.amount, "0.00");
+        assert_eq!(lines.row_data(1).unwrap().amount, "100.00");
+        assert_eq!(lines.row_data(10000).unwrap().label, "历史第 1 笔");
+        assert_eq!(lines.row_data(10000).unwrap().amount, "0.01");
+        assert!(lines.row_data(10001).is_none());
+        assert_eq!(payments.amount(), "500050.00");
     }
 
     #[test]

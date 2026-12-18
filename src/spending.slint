@@ -1,5 +1,6 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView, ListView } from "std-widgets.slint";
 import { Theme, MemberIcon, MemberMark, Action, Meter } from "controls.slint";
+export struct ReceiptLine {label:string, amount:string, current:bool}
 export struct SpendRow { source:int, label:string, badge:MemberIcon, amount:string, count:string, share:float }
 
 export component PaymentField inherits HorizontalLayout {
@@ -36,7 +37,7 @@ export component Ledger inherits VerticalLayout {
     in property <string> count;
     in property <int> selected:-1;
     in property <string> title;
-    in property <[string]> lines;
+    in property <[ReceiptLine]> lines;
     callback choose(int);
     callback edit(int);
     spacing:10px;
@@ -55,6 +56,7 @@ export component Ledger inherits VerticalLayout {
             padding-right:10px;alignment:LayoutAlignment.start;
             if root.entries.length==0:Text {height:84px;text:"在会员资料中记录实付金额后，这里会显示消费明细。";wrap:word-wrap;color:Theme.muted;vertical-alignment:center;horizontal-alignment:center;}
             for item in root.entries:Rectangle {
+                animate background {duration:Theme.reduce-motion ? 0ms : 135ms;}
                 height:66px;border-radius:9px;background:hit.has-hover ? Theme.soft : transparent;
                 border-width:keys.has-focus ? 1px : 0px;border-color:Theme.accent;
                 accessible-role:button;accessible-label:item.label+" "+item.count+" "+item.amount+" 元";
@@ -78,14 +80,16 @@ export component Ledger inherits VerticalLayout {
             }
         }
     }
-    if root.selected>=0:ScrollView {
+    if root.selected>=0:ListView {
         vertical-stretch:1;
-        VerticalLayout {padding-right:12px;alignment:LayoutAlignment.start;
-            for line in root.lines:Rectangle {
-                height:49px;
-                Text {text:line;color:Theme.ink;font-size:15px;vertical-alignment:center;}
-                Rectangle {height:1px;y:parent.height - 1px;background:Theme.edge;}
+        for line in root.lines:Rectangle {
+            height:52px;border-radius:9px;background:line.current ? Theme.soft : transparent;
+            HorizontalLayout {
+                padding-left:14px;padding-right:18px;spacing:12px;
+                Text {text:line.label;color:line.current ? Theme.accent : Theme.ink;font-size:14px;vertical-alignment:center;horizontal-stretch:1;}
+                Text {text:"¥ "+line.amount;font-family:"Georgia";font-size:18px;color:Theme.accent;vertical-alignment:center;}
             }
+            if !line.current:Rectangle {height:1px;y:parent.height - 1px;background:Theme.edge;}
         }
     }
 }

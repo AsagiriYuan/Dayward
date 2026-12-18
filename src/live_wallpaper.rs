@@ -862,8 +862,10 @@ fn verify_move_size(ui: &crate::Board, resize: bool, done: impl FnOnce() + 'stat
                     let _ = DwmFlush();
                     let dc = GetDC(std::ptr::null_mut());
                     let pixels = std::array::from_fn(|index| {
-                        let anchor = if probe.resize { client.right / 3 } else { 14 };
-                        let mut point = POINT { x: anchor + index as i32 * 39, y: client.bottom - 55 };
+                        // The sidebar and ledger divider are opaque. Probe the
+                        // unoccupied margin beside the content at the active DPI.
+                        let x = ((ui.get_rail_width()+8.) * ui.window().scale_factor()).round() as i32;
+                        let mut point = POINT { x, y: client.bottom / 2 + index as i32 * 39 };
                         ClientToScreen(hwnd, &mut point);
                         if WindowFromPoint(point) != hwnd {
                             return u32::MAX;

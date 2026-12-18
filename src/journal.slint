@@ -5,6 +5,7 @@ component Tap inherits Rectangle {
     in property <string> label;
     in property <bool> available:true;
     in property <bool> active;
+    in property <bool> sliding;
     in property <bool> round;
     callback clicked();
     accessible-role:button;
@@ -14,7 +15,7 @@ component Tap inherits Rectangle {
     forward-focus:keys;
     border-width:keys.has-focus ? 1px : 0px; border-color:Theme.accent;
     border-radius:root.round ? min(self.height,self.width)/2 : 9px;
-    background:root.active ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
+    background:root.active && !root.sliding ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
     animate background {duration:Theme.reduce-motion ? 0ms : 140ms;}
     @children
     keys:=FocusScope {
@@ -57,9 +58,18 @@ export component Sidebar inherits Rectangle {
     Image {x:root.compact ? (parent.width - 28px)/2 : 22px;y:root.top;width:28px;height:28px;source:root.logo;}
     if !root.compact: Text {x:59px;y:root.top;height:28px; text:"循日";font-size:21px;font-weight:700;color:Theme.accent;vertical-alignment:center;}
     if !root.compact: Text {x:109px;y:root.top + 4px;height:25px;text:"Dayward";font-family:"Georgia";font-size:14px;font-italic:true;color:Theme.accent;vertical-alignment:center;}
+    // Animate the index, so a window resize never detaches the highlight.
+    private property <float> cursor:min(2,root.section);
+    animate cursor {duration:Theme.reduce-motion || root.section==3 ? 0ms : 210ms;easing:cubic-bezier(0.23,1,0.32,1);}
+    Rectangle {
+        x:root.gap;y:root.nav-y + root.cursor*root.step;width:parent.width - 2*root.gap;
+        height:root.step - 4px;border-radius:9px;background:Theme.selected;
+        opacity:root.section==3 ? 0 : 1;
+        animate opacity {duration:Theme.reduce-motion || root.section==3 ? 0ms : 130ms;}
+    }
     for caption[i] in ["会员看板","消费账本","桌面组件"]: Link {
         x:root.gap;y:root.nav-y+i*root.step;width:parent.width - 2*root.gap;
-        height:root.step - 4px;label:caption;active:root.section==i;compact:root.compact;
+        height:root.step - 4px;label:caption;sliding:true;active:root.section==i;compact:root.compact;
         glyph:i==0 ? "M12 6C9 4 6 4 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"
           : i==1 ? "M4 7H19Q21 7 21 9V18Q21 20 19 20H5Q2 20 2 17V7Q2 5 4 5L17 2V7M21 11H16A2.5 2.5 0 1 0 16 16H21M16 13.5H17"
           : "M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4M12 17V21M8 21H16";

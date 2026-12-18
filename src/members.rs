@@ -91,6 +91,8 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
                 label: "示例会员".into(),
                 badge: crate::icons::resolve("", "star"),
                 date: (now + chrono::Days::new(9)).to_string().into(),
+                days: 9,
+                calendar: calendar_date(now + chrono::Days::new(9), now),
                 remaining: "还剩 9 天".into(),
                 fraction: 0.3,
                 percent: 30,
@@ -250,6 +252,24 @@ fn editor_dates(ui: &Board) -> Result<Validity, &'static str> {
         return Err("开通日不能晚于到期日");
     }
     Ok(Validity { start, end, period })
+}
+
+pub(super) fn validity_hint(ui: &Board) -> String {
+    let dates = match editor_dates(ui) {
+        Ok(dates) => dates,
+        Err(message) => return message.into(),
+    };
+    let now = today();
+    let status = if let Some(start) = dates.start.filter(|d| *d > now) {
+        format!("{} 天后开通", (start - now).num_days())
+    } else {
+        store::countdown((dates.end - now).num_days() as i32)
+    };
+    let when = match dates.start {
+        Some(start) => format!("{} 至 {}", start, dates.end),
+        None => return status,
+    };
+    format!("{when}    ·    {status}")
 }
 
 fn preview_base(ui: &Board, dates: &Validity, now: NaiveDate) {

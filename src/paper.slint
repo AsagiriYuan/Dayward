@@ -1,0 +1,69 @@
+import { Theme, Tabs } from "controls.slint";
+
+// Shared ink drawing. Keep the margins open around the countdown.
+export component Sprig inherits Rectangle {
+    in property <color> ink: Theme.accent;
+    Path {
+        viewbox-width:72; viewbox-height:52; width:parent.width;height:parent.height;
+        stroke:root.ink;stroke-width:1px;fill:transparent;
+        commands:"M4 49 Q24 42 38 24 T64 6 M23 38 Q24 24 18 16 M38 24 Q46 23 55 25 M48 14 L48 4";
+    }
+    Path {
+        viewbox-width:72;viewbox-height:52;width:parent.width;height:parent.height;
+        fill:root.ink;opacity:0.74;
+        commands:"M23 34Q11 26 17 13Q26 19 23 34Z M18 41Q7 42 3 31Q13 31 18 41Z M27 35Q40 30 47 37Q34 42 27 35Z M34 29Q25 17 34 8Q39 16 34 29Z M45 23Q57 19 64 28Q50 30 45 23Z M48 15Q42 6 49 1Q54 8 48 15Z M53 12Q59 1 71 4Q65 12 53 12Z";
+    }
+}
+
+export component PaperSwitch inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled:true;
+    in-out property <bool> checked;
+    callback toggled();
+    height:30px;
+    min-width:label.preferred-width + 52px;
+    accessible-role:checkbox;accessible-label:root.text;accessible-enabled:root.enabled;
+    accessible-checkable:true;accessible-checked:root.checked;
+    accessible-action-default=>{root.flip();}
+    forward-focus:keys;
+    function flip() {
+        if root.enabled { root.checked=!root.checked; root.toggled(); }
+    }
+    Rectangle {
+        x:0;width:36px;height:21px;border-radius:11px;
+        background:root.checked ? Theme.accent : Theme.soft;
+        border-width:1px;border-color:root.checked ? Theme.accent : Theme.muted;
+        animate background {duration:Theme.reduce-motion ? 0ms : 140ms;}
+        Rectangle {
+            x:root.checked ? 18px : 3px;width:15px;height:15px;border-radius:8px;
+            background:root.checked ? Theme.on-accent : Theme.muted;
+            animate x {duration:Theme.reduce-motion ? 0ms : 175ms;easing:cubic-bezier(0.23,1,0.32,1);}
+        }
+    }
+    label:=Text {x:46px;text:root.text;font-size:13px;color:root.enabled ? Theme.ink : Theme.muted;vertical-alignment:center;}
+    if keys.has-focus: Rectangle {x:-3px;width:42px;height:27px;border-radius:14px;border-width:1px;border-color:Theme.accent;}
+    keys:=FocusScope { enabled:root.enabled;
+        key-pressed(e)=>{if e.text==" " || e.text==Key.Return {root.flip();return accept;} reject}
+    }
+    TouchArea {enabled:root.enabled;mouse-cursor:pointer;clicked=>{keys.focus();root.flip();}}
+}
+
+export component PaperHeading inherits HorizontalLayout {
+    in property <string> title;
+    height:26px;spacing:12px;
+    Text {text:root.title;font-family:"Noto Serif SC";font-size:16px;font-weight:750;color:Theme.accent;vertical-alignment:center;}
+    VerticalLayout {alignment:LayoutAlignment.center;horizontal-stretch:1;
+        Rectangle {height:1px;background:Theme.line;}
+    }
+}
+
+export component MaterialSelector inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <int> material;
+    callback selected();
+    height:36px; spacing:8px;
+    Text {text:root.label;vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
+    Tabs {width:262px;subtle:true;labels:["纯色","Acrylic","壁纸磨砂"];active:root.material;
+        choose(index)=>{if root.material!=index {root.material=index;root.selected();}}
+    }
+}

@@ -133,8 +133,14 @@ pub(super) fn schedule(
     }
     let verify_acrylic = !restart && std::env::var_os("DAYWARD_RUN_ACRYLIC_TEST").is_some();
     if !restart {
+        // The journal starts on opaque paper. Keep the sampling area clear
+        // of the editor drawer until both Acrylic frames have been checked.
+        if verify_acrylic {
+            ui.set_board_material(1);
+        }
         let board = ui.as_weak();
-        slint::Timer::single_shot(std::time::Duration::from_millis(130), move || {
+        let delay = if verify_acrylic { 1020 } else { 130 };
+        slint::Timer::single_shot(std::time::Duration::from_millis(delay), move || {
             let ui = board.unwrap();
             ui.invoke_create();
             ui.set_member_name("金额焦点测试".into());
@@ -357,7 +363,10 @@ pub(super) fn schedule(
                                 assert_eq!(u.get_board_frost_image().size().width, 620);
                                 let static_board = u.window().take_snapshot().unwrap();
                                 let y = live_board.height() - 36;
-                                let corner = (y * live_board.width() + 18) as usize;
+                                let gutter = (u.get_rail_width() * u.window().scale_factor())
+                                    .round() as u32
+                                    + 6;
+                                let corner = (y * live_board.width() + gutter) as usize;
                                 assert_ne!(
                                     live_board.as_slice()[corner],
                                     static_board.as_slice()[corner]
@@ -897,8 +906,8 @@ fn verify_renewal(ui: &Board, card: &Card) {
     assert_eq!(ui.get_bill_source(), 0);
     assert_eq!(ui.get_bill_title(), "夸克网盘");
     assert_eq!(ui.get_bill_entries().row_count(), 2);
-    assert!(ui.get_bill_entries().row_data(0).unwrap().contains("9.99"));
-    assert!(ui.get_bill_entries().row_data(1).unwrap().contains("19.90"));
+    assert_eq!(ui.get_bill_entries().row_data(0).unwrap().amount, "9.99");
+    assert_eq!(ui.get_bill_entries().row_data(1).unwrap().amount, "19.90");
     save_billing_shot(ui, "journal-lines");
     board_click(ui, 90., 84.);
     assert!(!ui.get_spending_open());
@@ -1125,9 +1134,23 @@ fn verify_style_resize(ui: Board, card: Card) {
         ui.set_desktop_view(false);
         click(77., 534.);
         assert!(ui.get_settings_view());
+        let old_theme = ui.get_appearance();
+        for (i, x) in [454., 538., 620., 705.].into_iter().enumerate() {
+            click(x, 224.);
+            assert_eq!(store::load().unwrap().appearance, i as i32);
+        }
+        click(454. + old_theme as f32 * 82., 224.);
+        assert_eq!(ui.get_appearance(), old_theme);
+        let material = ui.get_board_material();
+        for (i, x) in [524., 612., 699.].into_iter().enumerate() {
+            click(x, 333.);
+            assert_eq!(board_material(&store::load().unwrap()), i as i32);
+        }
+        click(524. + material as f32 * 87., 333.);
+        assert_eq!(ui.get_board_material(), material);
         click(230., 121.);
         assert!(ui.get_login_enabled() && !ui.get_quiet_login());
-        click(428., 121.);
+        click(454., 124.);
         assert!(ui.get_quiet_login());
         click(230., 121.);
         assert!(!ui.get_login_enabled() && !ui.get_quiet_login());
@@ -1495,6 +1518,8 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 label: "夸克网盘".into(),
                 badge: icons::resolve("夸克网盘", ""),
                 date: (today() + chrono::Days::new(9)).to_string().into(),
+                days: 9,
+                calendar: members::calendar_date(today() + chrono::Days::new(9), today()),
                 remaining: "还剩 9 天".into(),
                 soon: true,
                 fraction: 0.3,
@@ -1532,6 +1557,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
             ui.invoke_create();
             ui.invoke_pick_icon(icons::resolve("", "bilibili"));
             ui.set_paid_amount("25.00".into());
+            ui.set_end(parts(today() + chrono::Days::new(18)));
         } else if page == "edit" {
             ui.invoke_edit(0);
             ui.set_icon_key("".into());
@@ -1683,6 +1709,16 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 ui.set_all_rows(all);
                 ui.global::<Theme>().set_dynamic(dynamic);
             }
+            if matches!(
+                page,
+                "style" | "create" | "settings" | "edit" | "renew" | "reminders"
+            ) {
+                let dynamic = ui.global::<Theme>().get_dynamic();
+                ui.global::<Theme>().set_dynamic(false);
+                ui.set_board_material(0);
+                save_billing_shot(ui, &format!("paper-{page}-{mode}"));
+                ui.global::<Theme>().set_dynamic(dynamic);
+            }
             if page == "desktop" {
                 let locked = ui.get_desktop_locked();
                 ui.set_desktop_locked(false);
@@ -1772,6 +1808,10 @@ fn native_flow() {
         return;
     }
     run().unwrap();
+    assert!(
+        !acrylic::SHELL_CHECK_FAILED.load(std::sync::atomic::Ordering::Relaxed),
+        "Show Desktop failed"
+    );
     assert!(path.is_file());
     assert!(store::load().unwrap().desktop_enabled);
     let mut saved = store::load().unwrap();
