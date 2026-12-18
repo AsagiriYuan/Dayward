@@ -24,6 +24,16 @@ $env:DAYWARD_FORM_PREVIEW_DIR = Join-Path $PWD 'target/screenshots'
 cargo test --locked --release -- --include-ignored --test-threads=1
 ```
 
+## 桌面实测
+
+测试使用临时存档，运行前退出其他循日实例。脚本分别检查主窗口和桌面卡是否可见。纯色和 Acrylic 三卡模式使用 60 秒预热和 300 秒采样，主窗口作一分钟对照。Acrylic 测试要求检测到独立的非激活弹窗，回退到纯色时停止。CPU 按逻辑处理器总数归一化，内存采用十进制 MB。
+
+```powershell
+./scripts/Measure-Desktop.ps1 -OutputPath target/desktop.json
+./scripts/Measure-Desktop.ps1 -Acrylic -OutputPath target/glass.json
+./scripts/Measure-Desktop.ps1 -BoardOnly -WarmupSeconds 10 -SampleSeconds 60 -OutputPath target/board.json
+```
+
 ## 发布步骤
 
 1. 更新 Cargo.toml、Cargo.lock、CHANGELOG.md、README 下载链接与校验示例。复核截图中只有示例数据。

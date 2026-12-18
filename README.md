@@ -17,9 +17,9 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**版本说明**　本页截图和功能说明对应 `main` 分支的预览版 3。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
+**版本说明**　本页截图和功能说明对应预览版 4 源码。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
 
-要试用开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
+要试用仓库里的开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
 
 ## 记下一个日期就能开始
 
@@ -44,7 +44,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 | :---: | :---: |
 | ![桌面卡的尺寸、透明度和布局预览](docs/screenshots/desktop.png) | ![设置提前天数和免打扰时段](docs/screenshots/reminders.png) |
 
-以上截图均来自 Windows 原生程序，使用示例数据。
+以上截图均来自 Windows 原生程序，使用示例数据。[查看通用设置](docs/screenshots/settings.png) · [查看开发进度](docs/development-status.md)
 
 ## 数据与升级
 

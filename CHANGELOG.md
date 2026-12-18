@@ -1,8 +1,16 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.3
+## 未发布 · v0.1.0-preview.4
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 和 preview.3。
+
+### preview.4 新增
+
+- 修复 Win+D 后 Windows Acrylic 桌面卡偶尔被桌面图标层遮住的问题，恢复层级时不激活窗口。
+- 桌面卡突出剩余天数，增加枝叶图案和临期文字，紧凑布局保留名称与倒计时并排显示。
+- 在通用设置中直接切换主题和背景。侧栏、选项和开关的过渡遵循系统动画偏好。
+- 会员资料下方显示当前有效期和日期状态。消费账本按需显示逐笔明细，区分当期和历史实付。
+- 保存时使用独立的同目录临时文件，避免覆盖上次中断遗留的文件。存档格式与 preview.3 一致。
 
 ### 界面与交互
 
