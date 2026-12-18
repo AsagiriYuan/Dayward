@@ -249,6 +249,10 @@ fn verify_composited_window(window: HWND, activate: bool, done: impl FnOnce() + 
 }
 
 #[cfg(test)]
+pub static SHELL_CHECK_FAILED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
 pub fn verify_show_desktop(board: &Board, card: &crate::Card, done: impl FnOnce() + 'static) {
     use std::{
         cell::Cell,
@@ -313,6 +317,16 @@ pub fn verify_show_desktop(board: &Board, card: &crate::Card, done: impl FnOnce(
             };
             let hit = unsafe { WindowFromPoint(center) };
             let hidden = unsafe { IsIconic(board) != 0 || IsWindowVisible(board) == 0 };
+            if !sample.get() {
+                use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+                let mut class = [0u16; 128];
+                let len = unsafe { GetClassNameW(hit, class.as_mut_ptr(), class.len() as i32) };
+                let kind = String::from_utf16_lossy(&class[..len as usize]);
+                eprintln!(
+                    "Shell sample at ({},{}): board hidden={hidden}, deck visible={}, minimized={}, hit={kind} matches={}",
+                    center.x, center.y, unsafe { IsWindowVisible(hwnd) }, unsafe { IsIconic(hwnd) }, hit == hwnd
+                );
+            }
             if hidden && hit == hwnd {
                 sample.set(true);
             }
@@ -329,7 +343,12 @@ pub fn verify_show_desktop(board: &Board, card: &crate::Card, done: impl FnOnce(
             "Show Desktop restored: {restored}; card visible above shell: {}",
             observed.get()
         );
-        assert!(status.is_some_and(|state| state.success()) && restored && observed.get());
+        if !(status.is_some_and(|state| state.success()) && restored && observed.get()) {
+            // Report outside the native callback so the test can unwind and clean up.
+            SHELL_CHECK_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+            slint::quit_event_loop().unwrap();
+            return;
+        }
         done();
     });
 }

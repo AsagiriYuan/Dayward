@@ -4,10 +4,13 @@ param(
     [string]$Executable = "$PSScriptRoot/../target/release/dayward.exe",
     [ValidateRange(1,3600)][int]$WarmupSeconds = 60,
     [ValidateRange(1,3600)][int]$SampleSeconds = 300,
+    [switch]$BoardOnly,
+    [switch]$Acrylic,
     [string]$OutputPath
 )
 
 $ErrorActionPreference = 'Stop'
+if ($BoardOnly -and $Acrylic) { throw 'Acrylic sampling requires a desktop card.' }
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 if (Get-Process -Name 'dayward*' -ErrorAction SilentlyContinue) {
     throw 'Close other Dayward instances before starting this isolated benchmark.'
@@ -27,9 +30,17 @@ namespace DaywardBenchmark {
         [DllImport("user32")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr window);
 
-        public static bool HasVisibleDesktopCard(int pid) {
+        [DllImport("user32")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
+        public static bool HasVisibleDesktopCard(int pid, bool acrylic) {
             bool found = false;
             EnumWindows((top, _) => {
+                if (acrylic) {
+                    // The DWM card is a non-activating popup. Reject fallback child cards.
+                    GetWindowThreadProcessId(top, out uint process);
+                    found = process == (uint)pid && IsWindowVisible(top)
+                        && (GetWindowLongW(top, -20) & 0x08000000) != 0;
+                    return !found;
+                }
                 IntPtr view = FindWindowEx(top, IntPtr.Zero, "SHELLDLL_DefView", null);
                 if (view == IntPtr.Zero) return true;
                 EnumChildWindows(view, (child, __) => {
@@ -63,7 +74,10 @@ try {
     @{
         version = 1
         appearance = 0
-        desktop_enabled = $true
+        desktop_enabled = -not $BoardOnly
+        frosted_board = $false
+        frosted_desktop = $false
+        prefer_acrylic_desktop = [bool]$Acrylic
         members = @(foreach ($index in 1..3) {
             @{
                 id = $index; name = "性能测试会员 $index"; pinned = $true
@@ -73,17 +87,19 @@ try {
         })
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $data 'members.json') -Encoding utf8NoBOM
 
-    $app = Start-Process -FilePath $exe -Environment @{ LOCALAPPDATA = $profile } -PassThru
+    $app = Start-Process -FilePath $exe -WindowStyle Hidden -Environment @{ LOCALAPPDATA = $profile } -PassThru
     Wait-For { $app.Refresh(); -not $app.HasExited -and $app.MainWindowTitle -like '循日*' } 'The membership board did not open.'
-    Wait-For { [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id) } 'The three-card deck did not attach to the desktop.'
     $boardWindow = $app.MainWindowHandle
-    if (-not $app.CloseMainWindow()) { throw 'Could not close the board for the desktop-only measurement.' }
-    Wait-For {
-        $app.Refresh()
-        -not $app.HasExited -and -not [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -and [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id)
-    } 'Expected a visible desktop card with the board closed.'
-
-    Write-Host "Desktop card confirmed, warming up for $WarmupSeconds seconds."
+    if (-not $BoardOnly) {
+        Wait-For { [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) } 'The deck did not attach.'
+        if (-not $app.CloseMainWindow()) { throw 'Could not close the board.' }
+        Wait-For {
+            $app.Refresh()
+            -not $app.HasExited -and -not [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -and [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)
+        } 'Expected a visible deck with the board closed.'
+    }
+    $scenario = if ($BoardOnly) { 'Board' } elseif ($Acrylic) { 'Acrylic' } else { 'Desktop' }
+    Write-Host "$scenario confirmed, warming up for $WarmupSeconds seconds."
     Start-Sleep -Seconds $WarmupSeconds
     $app.Refresh()
     $cpuStart = $app.TotalProcessorTime.TotalSeconds
@@ -91,11 +107,9 @@ try {
     $samples = [System.Collections.Generic.List[long]]::new()
     do {
         $app.Refresh()
-        if ($app.HasExited -or -not [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id)) {
-            throw 'The desktop card stopped being visible during the benchmark.'
-        }
-        if ([DaywardBenchmark.Windows]::IsWindowVisible($boardWindow)) {
-            throw 'The board reopened during the desktop-only measurement.'
+        if ($app.HasExited -or [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -ne [bool]$BoardOnly -or
+            [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) -eq [bool]$BoardOnly) {
+            throw "Unexpected window state during $scenario measurement."
         }
         $samples.Add($app.PrivateMemorySize64)
         $remaining = $SampleSeconds - $clock.Elapsed.TotalSeconds
@@ -116,14 +130,15 @@ try {
         CPU = $cpu.Name
         LogicalProcessors = [Environment]::ProcessorCount
         Renderer = 'Slint software'
-        Cards = 3
+        Scenario = $scenario
+        Cards = if ($BoardOnly) { 0 } else { 3 }
         WarmupSeconds = $WarmupSeconds
         SampleSeconds = [Math]::Round($elapsed, 2)
         PrivateMemoryAverageMB = [Math]::Round($memory.Average / 1e6, 2)
         PrivateMemoryPeakMB = [Math]::Round($memory.Maximum / 1e6, 2)
         CPUPercentOfMachine = [Math]::Round($cpuPercent, 4)
-        MemoryTargetPassed = $memory.Maximum -le 20000000
-        CPUTargetPassed = $cpuPercent -le 0.1
+        MemoryTargetPassed = if (-not $BoardOnly) { $memory.Maximum -le 20000000 }
+        CPUTargetPassed = if (-not $BoardOnly) { $cpuPercent -le 0.1 }
     }
     if ($OutputPath) { $result | ConvertTo-Json | Set-Content -LiteralPath $OutputPath -Encoding utf8NoBOM }
     [pscustomobject]$result

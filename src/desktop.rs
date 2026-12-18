@@ -91,6 +91,42 @@ fn update_corner_region(window: HWND) {
     }
 }
 
+// Show Desktop may move Explorer above a visible, non-activating DWM popup.
+// Check only visible Acrylic cards, and never raise one over an application.
+const ACRYLIC_SHELL_TIMER: usize = 0x44575941;
+
+fn restore_shell_order(card: HWND) {
+    unsafe {
+        let mut bounds = RECT::default();
+        if IsWindowVisible(card) == 0
+            || IsIconic(card) != 0
+            || GetWindowRect(card, &mut bounds) == 0
+        {
+            return;
+        }
+        let hit = WindowFromPoint(POINT {
+            x: (bounds.left + bounds.right) / 2,
+            y: (bounds.top + bounds.bottom) / 2,
+        });
+        if hit.is_null() || hit == card {
+            return;
+        }
+        let root = GetAncestor(hit, GA_ROOT);
+        if root.is_null() || root == card {
+            return;
+        }
+        let view = FindWindowExW(
+            root,
+            nil(),
+            windows_sys::w!("SHELLDLL_DefView"),
+            std::ptr::null(),
+        );
+        if !view.is_null() && (hit == root || hit == view || IsChild(view, hit) != 0) {
+            keep_above_wallpaper(card, root);
+        }
+    }
+}
+
 // Explorer and the window backend may trigger frame recalculation after SetParent.
 unsafe extern "system" fn deck_window_proc(
     hwnd: HWND,
@@ -106,7 +142,21 @@ unsafe extern "system" fn deck_window_proc(
         WM_NCACTIVATE if acrylic != 0 => return unsafe { DefWindowProcW(hwnd, message, 1, -1) },
         WM_NCACTIVATE => return 1,
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
+        WM_TIMER if wparam == ACRYLIC_SHELL_TIMER => {
+            if acrylic != 0 {
+                restore_shell_order(hwnd);
+            }
+            return 0;
+        }
+        WM_SHOWWINDOW if acrylic != 0 => unsafe {
+            if wparam == 0 {
+                KillTimer(hwnd, ACRYLIC_SHELL_TIMER);
+            } else {
+                SetTimer(hwnd, ACRYLIC_SHELL_TIMER, 500, None);
+            }
+        },
         WM_NCDESTROY => unsafe {
+            KillTimer(hwnd, ACRYLIC_SHELL_TIMER);
             RemoveWindowSubclass(hwnd, Some(deck_window_proc), id);
         },
         _ => {}
@@ -132,6 +182,7 @@ pub fn attach(window: &slint::Window) -> Result<(), String> {
         if view.is_null() {
             return Err("当前桌面层不可用，可继续使用看板。".into());
         }
+        KillTimer(card, ACRYLIC_SHELL_TIMER);
         if SetWindowSubclass(card, Some(deck_window_proc), DESKTOP_SUBCLASS, 0) == 0 {
             return Err("无法关闭桌面卡的系统标题栏。".into());
         }
@@ -325,7 +376,10 @@ pub fn set_card_acrylic(window: &slint::Window, enable: bool, dark: bool) -> Res
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         );
-        if native && keep_above_wallpaper(card, shell) {
+        if native
+            && keep_above_wallpaper(card, shell)
+            && SetTimer(card, ACRYLIC_SHELL_TIMER, 500, None) != 0
+        {
             PostMessageW(card, WM_NCACTIVATE, 1, -1);
             RedrawWindow(
                 card,
