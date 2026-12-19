@@ -1,6 +1,6 @@
 # 循日 v0.1.0 开发进度
 
-当前候选版本为 `0.1.0-preview.9`，面向 Windows 11 x64。公开发布版本以 [Releases](https://github.com/AsagiriYuan/Dayward/releases) 为准。
+当前候选版本为 `0.1.0-preview.10`，面向 Windows 11 x64。公开发布版本以 [Releases](https://github.com/AsagiriYuan/Dayward/releases) 为准。
 
 ## 已交付与验收范围
 
@@ -12,6 +12,11 @@
 | 桌面卡 | 普通应用和无边框测试窗口下的焦点与遮挡、真实动态壁纸移动和缩放、Acrylic 显示桌面后恢复层级、三张卡、紧凑布局、三档尺寸、模拟 100% / 125% / 150% 缩放 | 真实双屏热插拔、全屏和无边框游戏、视频壁纸下的 Explorer 重启 |
 | 托盘与提醒 | 移除图标后无广播恢复、注册失败时保留主窗口、恢复后再次关闭、静默启动 | 持续观察旧版开启提醒时的一次可见性断言失败，尚未证实与缓存问题同源 |
 | 打包 | 本地 Release 构建、ZIP 内容比对与 SHA-256 校验 | 用同一候选包复验全新 Windows 环境 |
+
+## 预览版 10
+
+- [消费账本](screenshots/empty-ledger.png)和[桌面组件](screenshots/empty-desktop.png)提供首次添加入口，窄窗口缩小插画。已有会员时可以从空账本回看板补录。
+- 固定手帐和账本共用页眉的位置，保留正文过渡与减少动效选项。改进[深色设置](screenshots/settings-dark.png)的选中提示。
 
 ## 预览版 9
 

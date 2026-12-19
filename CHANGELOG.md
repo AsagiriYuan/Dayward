@@ -1,8 +1,14 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.9
+## 未发布 · v0.1.0-preview.10
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.8。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.9。
+
+### preview.10 首次记账与桌面引导
+
+- 没有会员时，可以直接在消费账本和桌面组件页添加会员。已有会员但未记账时，账本提供返回看板补录金额的入口。
+- 在会员看板与消费账本之间切换时，标题、日期和纸船保持原位，正文继续使用原有过渡。
+- 深色模式下为分段选项增加选中底色与细描边，便于辨认当前主题、背景和设置分类。
 
 ### preview.9 桌面手帐
 
