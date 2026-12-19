@@ -121,12 +121,106 @@ export component Sidebar inherits Rectangle {
     }
 }
 
+// A paper boat at the lake. All layers share a single, fixed-aspect canvas.
+component LakeScene inherits Rectangle {
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #344540 : #f5ebd4;
+        commands:"M29 76 Q38 57 73 54 Q90 26 119 35 Q149 0 190 23 Q210 16 224 36 Q259 36 266 68 L220 81Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #f5dba4 : #d59b53;
+        commands:Theme.dark ? "M163 23 A16 16 0 1 0 173 46 Q151 46 163 23Z" : "M126 41 A15 15 0 1 1 156 41 A15 15 0 1 1 126 41Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #e7cd97 : #ae7138;
+        commands:Theme.dark ? "M110 36l1 -4 1 4 4 1 -4 1 -1 4 -1 -4 -4 -1Z M192 29l1 -4 1 4 4 1 -4 1 -1 4 -1 -4 -4 -1Z M211 40h2v2h-2Z M134 24h2v2h-2Z" : "M185 28h10v2h-10Z M192 33h13v2h-13Z M104 44h16v2h-16Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #526860 : #c2cfb9;
+        commands:"M12 78 C48 73 64 38 88 48 Q108 56 120 54 Q136 52 159 66 Q191 49 210 53 Q227 48 237 54 L286 79Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #405650 : #86a893;
+        commands:"M96 77 Q130 76 168 61 Q182 57 198 48 C222 34 243 70 286 74 L311 82 L74 82Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #29483f : #648a72;
+        commands:"M1 82 Q28 81 49 69 Q69 55 99 68 Q115 73 164 81 L153 84 L28 84Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #47645f : #bad4c9;
+        commands:"M29 83 Q156 78 305 83 Q289 87 250 88 L266 90 Q245 94 214 94 L228 97 L116 99 L135 95 Q73 95 68 92 L93 89 Q46 89 29 83Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #192f2a : #345d4b;
+        commands:"M5 83Q42 78 58 76Q86 74 114 83Z M211 82Q255 59 279 75L318 83Z M242 76Q231 74 243 32Q257 74 242 76Z M258 75Q248 72 259 44Q269 74 258 75Z M62 81Q51 79 63 49Q73 78 62 81Z M77 81Q67 80 78 60Q88 80 77 81Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #84a98d : #a7bf96;
+        commands:"M240 72Q237 64 243 42Z M256 70Q255 61 259 53Z M60 76Q57 71 63 56Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #a8c6af : #f9f4dc;
+        commands:"M93 86h46v1h-46Z M204 85h38v1h-38Z M177 94h23v1h-23Z M145 97h25v1h-25Z M193 90h17v1h-17Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #1b322e : #60816c;
+        commands:"M136 93Q161 90 192 92Q177 96 136 93Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:#fff8df;
+        commands:"M135 73L151 77L166 58L182 77L198 72L182 91H150Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:#d5ba84;
+        commands:"M166 58L167 81L182 77Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:#c26d40;
+        commands:"M135 73L168 81L198 72L182 91H150Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:#ecab68;
+        commands:"M135 73L168 81L150 91Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:#914f34;
+        commands:"M150 91L168 81L182 91Z";
+    }
+    Path {
+        width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
+        fill:Theme.dark ? #e0ce9e : #4c6857;
+        commands:Theme.dark ? "M74 36L75 31L76 36L81 37L76 38L75 43L74 38L69 37Z M93 26h2v2h-2Z" : "M69 34Q74 31 80 35Q81 29 88 28Q82 32 81 39Q76 34 69 34Z M91 23Q96 22 99 25Q102 21 106 22Q101 23 99 29Q96 25 91 23Z";
+    }
+}
+
 export component JournalHeader inherits Rectangle {
     in property <string> title;
     in property <string> stamp;
-    in property <image> scene;
     in property <float> reveal:1;
-    Image {width:parent.width*(root.width<460px ? 0.49 : 0.59);height:parent.height*0.94;x:parent.width - self.width;y:(parent.height - self.height)/2;source:root.scene;image-fit:contain;opacity:root.reveal;}
+    LakeScene {
+        width:min(parent.width*(root.width<460px ? 0.49 : 0.59),parent.height * 320 / 112);
+        height:self.width * 112 / 320;
+        x:parent.width - self.width;
+        y:(parent.height - self.height)/2 + 3px*(1 - root.reveal);
+        opacity:root.reveal;
+    }
     Text {x:0;text:root.title;y:parent.height*0.5 - self.height/2 - 13px;height:44px;color:Theme.accent;font-family:"Noto Serif SC";font-size:clamp(25px,parent.width*0.056,38px);font-weight:800;vertical-alignment:center;}
     Rectangle {x:0;width:19px;height:1px;y:parent.height*0.5 + 22px;background:Theme.warn;}
     Text {x:28px;y:parent.height*0.5 + 10px;height:24px;vertical-alignment:center;

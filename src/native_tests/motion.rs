@@ -122,6 +122,22 @@ fn frame(ui: Board, mut output: File, n: u32) {
         }
         444 => {
             assert_eq!(ui.get_rows().row_count(), 2);
+            let first = ui.get_rows().row_data(0).unwrap();
+            ui.invoke_edit(first.source);
+            ui.set_date_mode(0);
+            ui.set_end(parts(today() + chrono::Days::new(45)));
+        }
+        466 => {
+            let first = ui.get_rows().row_data(0).unwrap();
+            ui.invoke_commit();
+            let moved = ui.get_rows().row_data(1).unwrap();
+            assert_eq!(moved.label, first.label);
+            assert_eq!(ui.get_previous_days(), first.days);
+            assert_eq!(moved.days, 45);
+        }
+        467 => assert!(ui.get_rest() > 0. && ui.get_rest() < 1.),
+        494 => {
+            assert_eq!(ui.get_rest(), 0.);
             ui.global::<Theme>().set_reduce_motion(true);
             ui.set_desktop_view(true);
             ui.set_style_view(true);

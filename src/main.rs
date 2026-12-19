@@ -494,6 +494,11 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             };
             // Resolve the edited member by persistent ID across the date sort.
             let before = sel.get().and_then(|id| d.borrow().member_index(id).ok());
+            // Capture the displayed number before sorting; the same row index
+            // can belong to a different membership after a renewal.
+            let previous_days = before
+                .and_then(|index| slint::Model::row_data(&u.get_all_rows(), index))
+                .map_or(-1, |row| row.days);
             let previous =
                 before.and_then(|index| store::ratio(&d.borrow().members[index], today()));
             let saved_id = sel.get().or_else(|| next.members.last().map(|m| m.id));
@@ -513,6 +518,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             u.set_departure(before.map_or(-1, |i| i as i32));
             u.set_arrival(after.map_or(-1, |i| i as i32));
             u.set_previous_ratio(previous.unwrap_or(0.));
+            u.set_previous_days(previous_days);
             u.set_focus_source(after.map_or_else(
                 || {
                     use slint::Model;

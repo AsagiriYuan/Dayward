@@ -394,7 +394,11 @@ component MemberTile inherits Rectangle {
     in property <Row> item;
     in property <bool> restore-focus;
     changed restore-focus => { if root.restore-focus { enter.focus(); } }
+    in property <int> previous-days:-1;
     in property <float> previous;
+    private property <bool> rolling:root.arriving && root.previous-days>0 && root.previous-days!=item.days;
+    private property <float> roll:root.rolling ? root.rest : 0;
+    private property <float> direction:item.days>root.previous-days ? 1 : -1;
     private property <float> ratio:root.arriving ? item.fraction + (root.previous - item.fraction) * root.rest : item.fraction;
     in property <bool> featured;
     in property <float> reveal;
@@ -404,7 +408,7 @@ component MemberTile inherits Rectangle {
     callback open();
     private property <bool> arriving: item.source == root.arrival;
     // Slots between the old and new positions move in the opposite direction.
-    private property <length> shift: root.arriving ? (root.departure > root.arrival ? 14px : -12px)
+    private property <length> shift: root.arriving ? (root.departure == root.arrival ? 0px : root.departure > root.arrival ? 18px : -18px)
         : root.departure >= 0 && item.source >= root.departure && (root.arrival < 0 || item.source < root.arrival) ? 10px
         : root.arrival >= 0 && item.source > root.arrival && (root.departure < 0 || item.source <= root.departure) ? -10px : 0px;
     clip:true;
@@ -420,13 +424,15 @@ component MemberTile inherits Rectangle {
     private property <bool> narrow:root.width < 490px;
     private property <length> inset:root.wide ? 16px : 10px;
     private property <string> due:(item.calendar=="" ? item.date : item.calendar) + (item.soon && item.days>0 ? " · 即将到期" : " 到期");
+    Rectangle {
+    width:parent.width;height:parent.height;
+    y:root.shift * root.rest;opacity:1 - (root.arriving && root.departure!=root.arrival ? 0.35 : 0)*root.rest;
+    border-radius:parent.border-radius;
     background:featured && item.soon ? root.tone.mix(Theme.paper,root.tint + root.over*0.045)
         : Theme.accent.with-alpha(root.tint + root.over*0.065);
     border-width:enter.has-focus ? 1px : 0px; border-color:root.tone;
-    accessible-role:button; accessible-label:item.label + " " + item.remaining + " " + root.due;
-    accessible-action-default => { root.open(); }
     HorizontalLayout {
-        x:root.inset; y:root.shift*root.rest; width:parent.width - 2*root.inset - 18px;height:parent.height;
+        x:root.inset; y:0px; width:parent.width - 2*root.inset - 18px;height:parent.height;
         spacing:root.wide ? 16px : 10px;
         MemberMark {badge:item.badge;side:root.wide ? 44px : 38px;}
         VerticalLayout {
@@ -443,8 +449,25 @@ component MemberTile inherits Rectangle {
         }
         HorizontalLayout {
             width:root.wide ? 124px : root.narrow && item.days>0 ? 71px : 94px;spacing:4px;
-            if item.days>0: Text {text:item.days; horizontal-alignment:right;horizontal-stretch:1;
-                font-family:"Georgia";font-size:item.days>9999 ? 15px : item.days>999 ? 21px : root.featured && item.soon ? 34px : 26px;color:root.tone;vertical-alignment:center;}
+            if item.days>0: Rectangle {
+                horizontal-stretch:1;clip:true;
+                height:root.height;
+                private property <length> travel: root.featured && item.soon ? 42px : 32px;
+                if root.roll>0: Text {
+                    text:root.previous-days;horizontal-alignment:right;vertical-alignment:center;
+                    height:parent.height;width:parent.width;
+                    y:-root.direction * parent.travel * (1 - root.roll);opacity:root.roll;
+                    font-family:"Georgia";font-size:root.previous-days>9999 ? 15px : root.previous-days>999 ? 21px : root.featured && item.soon ? 34px : 26px;
+                    color:root.tone;
+                }
+                Text {
+                    text:item.days;horizontal-alignment:right;vertical-alignment:center;
+                    height:parent.height;width:parent.width;
+                    y:root.direction * parent.travel * root.roll;opacity:1 - root.roll;
+                    font-family:"Georgia";font-size:item.days>9999 ? 15px : item.days>999 ? 21px : root.featured && item.soon ? 34px : 26px;
+                    color:root.tone;
+                }
+            }
             Text {text:item.days>0 ? "天" : item.remaining;font-size:13px;color:root.tone;
                 vertical-alignment:center;horizontal-alignment:right;overflow:elide;}
         }
@@ -458,6 +481,9 @@ component MemberTile inherits Rectangle {
         width:5px; height:10px; stroke:Theme.muted; stroke-width:1.2px;
         commands:"M0 0L5 5L0 10";
     }
+    }
+    accessible-role:button; accessible-label:item.label + " " + item.remaining + " " + root.due;
+    accessible-action-default => { root.open(); }
     enter:=FocusScope {
         key-pressed(e) => { if e.text==Key.Return || e.text==" " {root.open();return accept;} reject }
     }
@@ -589,6 +615,7 @@ export component Board inherits Window {
  in property <[Row]> expired-rows;
  in property <int> arrival:-1;
  in property <int> departure:-1;
+ in property <int> previous-days:-1;
  in property <float> previous-ratio;
  in-out property <int> focus-source:-1;
  // Slint scrolls focused children into view. Wait for the new viewport to have a size.
@@ -610,7 +637,7 @@ export component Board inherits Window {
  }
  in property <bool> saved;
  private property <float> settled: root.saved ? 1 : 0;
- animate settled { duration:Theme.reduce-motion || !root.saved ? 0ms : 360ms; easing:cubic-bezier(0.18,0.74,0.25,1); }
+ animate settled { duration:Theme.reduce-motion || !root.saved ? 0ms : 380ms; easing:cubic-bezier(0.28,0.72,0.24,1); }
  out property <float> rest: Theme.reduce-motion ? 0 : max(0,(root.saved ? 1.0 : 0.0) - root.settled);
  in property <[Row]> all-rows;
  in property <int> desktop-limit;
@@ -729,7 +756,6 @@ export component Board inherits Window {
  in property <string> bill-title;
  in property <[ReceiptLine]> bill-entries;
  callback open-receipts(int);
- pure callback landscape(bool)-> image;
  callback turn-month(int);
  callback toggle-theme();
  out property <length> rail-width:root.width<745px ? 56px : clamp(root.width*0.212,196px,252px);
@@ -802,7 +828,8 @@ export component Board inherits Window {
        theme-switch=>{root.toggle-theme();}
    }
    Rectangle {
-   x:root.rail-width + root.travel*10px;y:root.lift * 6px;
+   x:root.rail-width + (root.width<745px ? 0px : root.travel*14px);
+   y:root.lift * 6px + (root.width<745px ? root.travel*9px : 0px);
    width:parent.width - root.rail-width;height:parent.height;
    opacity:1 - 0.18 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
@@ -813,7 +840,6 @@ export component Board inherits Window {
    if root.home || root.section==1:JournalHeader {
        height:root.height<490px ? 84px : clamp(root.height*0.21,99px,200px);
        title:root.home ? "订阅手帐" : "消费账本";stamp:root.day-stamp;
-       scene:root.landscape(Theme.dark);
        reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
    }
    if root.home && root.all-rows.length==0: FirstPage {
@@ -947,7 +973,7 @@ export component Board inherits Window {
        for row[i] in root.rows: MemberTile {
            stride:root.height<490px ? clamp((root.height - 223px)/3,60px,85px) : clamp(root.height*0.134,64px,86px);item:row; featured:i==0 && !row.expired;
            arrival:root.arrival; departure:root.departure; rest:root.rest;
-           restore-focus:row.source == root.focus-target; previous:root.previous-ratio;
+           restore-focus:row.source == root.focus-target; previous:root.previous-ratio; previous-days:root.previous-days;
            reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
            open=>{root.edit(row.source);}
        }
