@@ -1,5 +1,6 @@
 use super::*;
 mod motion;
+mod occlusion;
 use slint::Model;
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
@@ -9,6 +10,15 @@ use windows_sys::Win32::{
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     },
 };
+
+// Report environmental failures after returning from the native event loop.
+// A panic inside the callback can strand a test window and its temporary profile.
+static PROBE_ERROR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub(super) fn abort_probe(reason: String) {
+    let _ = PROBE_ERROR.set(reason);
+    let _ = slint::quit_event_loop();
+}
 
 // Both graphics tests own a hidden, non-activating window and its registered class.
 pub(crate) struct TestWindow(pub HWND, Vec<u16>);
@@ -217,6 +227,10 @@ pub(super) fn schedule(
             u.set_appearance(saved_appearance);
             apply_appearance(&u, &card);
             assert_eq!(test_tray.is_visible(), expected_enabled);
+            if expected_enabled && std::env::var_os("DAYWARD_RUN_OCCLUSION_TEST").is_some() {
+                occlusion::start(u, card, test_tray);
+                return;
+            }
             if expected_enabled && std::env::var_os("DAYWARD_RUN_DECK_ACRYLIC_TEST").is_some() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
                     GWL_EXSTYLE, GetWindowLongW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
@@ -315,11 +329,10 @@ pub(super) fn schedule(
                 assert!(u.get_editing());
                 assert!(store::load().unwrap().live_wallpaper);
                 slint::Timer::single_shot(std::time::Duration::from_millis(2500), move || {
-                    assert!(
-                        u.get_board_live_view().width > 0.,
-                        "{}",
-                        u.get_live_wallpaper_status()
-                    );
+                    if u.get_board_live_view().width <= 0. {
+                        abort_probe(u.get_live_wallpaper_status().to_string());
+                        return;
+                    }
                     assert!(u.get_editing());
                     assert!(u.get_board_live_image().size().width >= 192);
                     u.set_editing(false);
@@ -615,22 +628,33 @@ pub(super) fn schedule(
                         assert!(u.window().is_visible());
                         assert!(u.get_scheme() == 0 || u.get_scheme() == 1);
                         u.set_scheme(2);
+                        test_tray.remove_icon_for_test();
                         test_tray.simulate_resume();
-                        test_tray.invoke(tray::Action::Hide);
                         slint::Timer::single_shot(
-                            std::time::Duration::from_millis(100),
+                            std::time::Duration::from_millis(120),
                             move || {
-                                assert!(!card.window().is_visible());
-                                assert!(!test_tray.is_visible());
-                                assert_eq!(u.get_desktop_count(), 1);
-                                u.invoke_desktop();
-                                u.window()
-                                    .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+                                assert!(
+                                    test_tray.is_visible(),
+                                    "desktop-only tray missing after resume"
+                                );
+                                test_tray.invoke(tray::Action::Hide);
                                 slint::Timer::single_shot(
                                     std::time::Duration::from_millis(100),
                                     move || {
-                                        assert!(test_tray.is_visible());
-                                        test_tray.invoke(tray::Action::Exit);
+                                        assert!(!card.window().is_visible());
+                                        assert!(!test_tray.is_visible());
+                                        assert_eq!(u.get_desktop_count(), 1);
+                                        u.invoke_desktop();
+                                        u.window().dispatch_event(
+                                            slint::platform::WindowEvent::CloseRequested,
+                                        );
+                                        slint::Timer::single_shot(
+                                            std::time::Duration::from_millis(100),
+                                            move || {
+                                                assert!(test_tray.is_visible());
+                                                test_tray.invoke(tray::Action::Exit);
+                                            },
+                                        );
                                     },
                                 );
                             },
@@ -1406,13 +1430,26 @@ fn verify_mixed_dpi(ui: Board, card: Card, tray: Rc<tray::Tray>) {
 }
 
 fn verify_tray_reminders(ui: Board, tray: Rc<tray::Tray>) {
-    use slint::platform::WindowEvent;
     assert!(!tray.is_visible());
     ui.set_settings_view(true);
     ui.set_reminder_view(true);
     ui.set_reminders_enabled(true);
     ui.invoke_save_reminders();
-    assert!(tray.is_visible());
+    assert!(
+        store::load().unwrap().reminders.enabled,
+        "{}",
+        ui.get_message()
+    );
+    // Registration and the first shell-provided bounds can arrive separately.
+    // Do not sync again until we have checked the original registration.
+    slint::Timer::single_shot(std::time::Duration::from_millis(160), move || {
+        verify_reminder_close(ui, tray);
+    });
+}
+
+fn verify_reminder_close(ui: Board, tray: Rc<tray::Tray>) {
+    use slint::platform::WindowEvent;
+    assert!(tray.is_visible(), "{}", ui.get_reminder_summary());
     ui.set_remind_three(false);
     ui.invoke_save_reminders();
     assert!(ui.get_remind_three());
@@ -1427,9 +1464,16 @@ fn verify_tray_reminders(ui: Board, tray: Rc<tray::Tray>) {
         assert!(ui.get_reminder_status().starts_with("已提交"));
         eprintln!("Windows accepted test notification");
     }
+    tray.remove_icon_for_test();
+    tray.fail_next_registration.set(true);
+    ui.window().dispatch_event(WindowEvent::CloseRequested);
+    assert!(ui.window().is_visible() && ui.get_reminders_enabled());
+    assert!(!tray.is_visible() && ui.get_message().contains("系统托盘不可用"));
+    assert!(store::load().unwrap().reminders.enabled);
     ui.window().dispatch_event(WindowEvent::CloseRequested);
     slint::Timer::single_shot(std::time::Duration::from_millis(260), move || {
         assert!(tray.is_visible() && !ui.window().is_visible());
+        assert!(ui.get_message().is_empty());
         tray.invoke(tray::Action::Reminder);
         slint::Timer::single_shot(std::time::Duration::from_millis(120), move || {
             assert!(ui.window().is_visible());
@@ -1808,10 +1852,6 @@ fn native_flow() {
         return;
     }
     run().unwrap();
-    assert!(
-        !acrylic::SHELL_CHECK_FAILED.load(std::sync::atomic::Ordering::Relaxed),
-        "Show Desktop failed"
-    );
     assert!(path.is_file());
     assert!(store::load().unwrap().desktop_enabled);
     let mut saved = store::load().unwrap();
@@ -1823,6 +1863,13 @@ fn native_flow() {
         .reminded_days = vec![7];
     store::save(&saved).unwrap();
     run_with_launch(login::Launch::Login).unwrap();
+    // These probes run during the first restart, not the initial setup.
+    if let Some(error) = PROBE_ERROR.get() {
+        panic!("Desktop verification failed: {error}");
+    }
+    if std::env::var_os("DAYWARD_RUN_OCCLUSION_TEST").is_some() {
+        occlusion::assert_complete();
+    }
     assert!(!store::load().unwrap().desktop_enabled);
     run().unwrap();
     assert!(!store::load().unwrap().reminders.enabled);

@@ -846,7 +846,7 @@ fn verify_move_size(ui: &crate::Board, resize: bool, done: impl FnOnce() + 'stat
         ui: slint::Weak<crate::Board>,
         position: RECT,
         resize: bool,
-        samples: Vec<(f32, [u32; 3])>,
+        samples: Vec<(f32, [u32; 7])>,
         result: Option<Result<(), String>>,
     }
     thread_local! { static TEST: RefCell<Option<Drag>> = const { RefCell::new(None) }; }
@@ -862,10 +862,11 @@ fn verify_move_size(ui: &crate::Board, resize: bool, done: impl FnOnce() + 'stat
                     let _ = DwmFlush();
                     let dc = GetDC(std::ptr::null_mut());
                     let pixels = std::array::from_fn(|index| {
-                        // The sidebar and ledger divider are opaque. Probe the
-                        // unoccupied margin beside the content at the active DPI.
-                        let x = ((ui.get_rail_width()+8.) * ui.window().scale_factor()).round() as i32;
-                        let mut point = POINT { x, y: client.bottom / 2 + index as i32 * 39 };
+                        // The left rail can stay fixed as the right edge moves.
+                        // Sample the moving, unobstructed right gutter to check
+                        // the newly exposed wallpaper, not the same screen pixels.
+                        let x = client.right - (8. * ui.window().scale_factor()).round() as i32;
+                        let mut point = POINT { x, y: client.bottom * (index as i32 + 2) / 10 };
                         ClientToScreen(hwnd, &mut point);
                         if WindowFromPoint(point) != hwnd {
                             return u32::MAX;
@@ -895,11 +896,12 @@ fn verify_move_size(ui: &crate::Board, resize: bool, done: impl FnOnce() + 'stat
                     return;
                 }
                 let views_changed = probe.samples.windows(2).all(|pair| pair[0].0 != pair[1].0);
-                let visible_pixels_changed = probe.samples.windows(2).all(|pair| {
-                    pair[0].1 != pair[1].1 && pair.iter().all(|frame| frame.1.iter().all(|p| *p != u32::MAX))
-                });
+                let visible = probe.samples.iter().all(|frame| !frame.1.contains(&u32::MAX));
+                let visible_pixels_changed = probe.samples.windows(2).all(|pair| pair[0].1 != pair[1].1);
                 eprintln!("Wallpaper Engine during native {}: {:?}", if probe.resize { "resize" } else { "move" }, probe.samples);
-                probe.result = Some(if views_changed && visible_pixels_changed {
+                probe.result = Some(if !visible {
+                    Err("Wallpaper probe covered or outside the display; repeat with an unobstructed window".into())
+                } else if views_changed && visible_pixels_changed {
                     Ok(())
                 } else {
                     Err(format!("viewport changed: {views_changed}, composited pixels changed: {visible_pixels_changed}"))
@@ -961,8 +963,11 @@ fn verify_move_size(ui: &crate::Board, resize: bool, done: impl FnOnce() + 'stat
             );
         }
         let result = TEST.with_borrow_mut(|current| current.take().and_then(|probe| probe.result));
-        assert_eq!(result, Some(Ok(())));
-        done();
+        match result {
+            Some(Ok(())) => done(),
+            Some(Err(error)) => crate::native_tests::abort_probe(error),
+            None => crate::native_tests::abort_probe("Wallpaper probe timed out".into()),
+        }
     });
 }
 

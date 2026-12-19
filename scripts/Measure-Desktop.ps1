@@ -6,11 +6,12 @@ param(
     [ValidateRange(1,3600)][int]$SampleSeconds = 300,
     [switch]$BoardOnly,
     [switch]$Acrylic,
+    [switch]$QuietLogin,
     [string]$OutputPath
 )
 
 $ErrorActionPreference = 'Stop'
-if ($BoardOnly -and $Acrylic) { throw 'Acrylic sampling requires a desktop card.' }
+if ($BoardOnly -and ($Acrylic -or $QuietLogin)) { throw 'Acrylic and quiet login require desktop cards.' }
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 if (Get-Process -Name 'dayward*' -ErrorAction SilentlyContinue) {
     throw 'Close other Dayward instances before starting this isolated benchmark.'
@@ -31,6 +32,21 @@ namespace DaywardBenchmark {
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr window);
 
         [DllImport("user32")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
+        [DllImport("user32")] private static extern IntPtr GetForegroundWindow();
+        public static bool QuietSession(int pid) {
+            GetWindowThreadProcessId(GetForegroundWindow(), out uint foreground);
+            if (foreground == (uint)pid) return false;
+            bool quiet = true;
+            EnumWindows((window, _) => {
+                GetWindowThreadProcessId(window, out uint owner);
+                // A visible top-level window must be a non-activating, non-topmost popup.
+                const int mask = 0x08000000 | 0x00000008; // NOACTIVATE | TOPMOST
+                if (owner == (uint)pid && IsWindowVisible(window))
+                    quiet = (GetWindowLongW(window, -20) & mask) == 0x08000000;
+                return quiet;
+            }, IntPtr.Zero);
+            return quiet;
+        }
         public static bool HasVisibleDesktopCard(int pid, bool acrylic) {
             bool found = false;
             EnumWindows((top, _) => {
@@ -87,10 +103,26 @@ try {
         })
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $data 'members.json') -Encoding utf8NoBOM
 
-    $app = Start-Process -FilePath $exe -WindowStyle Hidden -Environment @{ LOCALAPPDATA = $profile } -PassThru
-    Wait-For { $app.Refresh(); -not $app.HasExited -and $app.MainWindowTitle -like '循日*' } 'The membership board did not open.'
-    $boardWindow = $app.MainWindowHandle
-    if (-not $BoardOnly) {
+    $launch = @{ FilePath = $exe; WindowStyle = 'Hidden'; Environment = @{ LOCALAPPDATA = $profile }; PassThru = $true }
+    if ($QuietLogin) { $launch.ArgumentList = @('--login', '--quiet') }
+    $app = Start-Process @launch
+    $boardWindow = [IntPtr]::Zero
+    if ($QuietLogin) {
+        # Include startup in the focus check, before the performance warm-up.
+        for ($i = 0; $i -lt 60; $i++) {
+            if ($app.HasExited -or -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) {
+                throw 'Quiet launch exited, took focus or opened an unexpected window.'
+            }
+            Start-Sleep -Milliseconds 50
+        }
+        if (-not [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)) {
+            throw 'Quiet launch did not restore the expected card material.'
+        }
+    } else {
+        Wait-For { $app.Refresh(); -not $app.HasExited -and $app.MainWindowTitle -like '循日*' } 'The membership board did not open.'
+        $boardWindow = $app.MainWindowHandle
+    }
+    if (-not $BoardOnly -and -not $QuietLogin) {
         Wait-For { [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) } 'The deck did not attach.'
         if (-not $app.CloseMainWindow()) { throw 'Could not close the board.' }
         Wait-For {
@@ -99,6 +131,7 @@ try {
         } 'Expected a visible deck with the board closed.'
     }
     $scenario = if ($BoardOnly) { 'Board' } elseif ($Acrylic) { 'Acrylic' } else { 'Desktop' }
+    if ($QuietLogin) { $scenario = "Quiet$scenario" }
     Write-Host "$scenario confirmed, warming up for $WarmupSeconds seconds."
     Start-Sleep -Seconds $WarmupSeconds
     $app.Refresh()
@@ -108,6 +141,7 @@ try {
     do {
         $app.Refresh()
         if ($app.HasExited -or [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -ne [bool]$BoardOnly -or
+            ($QuietLogin -and -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) -or
             [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) -eq [bool]$BoardOnly) {
             throw "Unexpected window state during $scenario measurement."
         }

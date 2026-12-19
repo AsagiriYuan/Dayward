@@ -249,10 +249,6 @@ fn verify_composited_window(window: HWND, activate: bool, done: impl FnOnce() + 
 }
 
 #[cfg(test)]
-pub static SHELL_CHECK_FAILED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-#[cfg(test)]
 pub fn verify_show_desktop(board: &Board, card: &crate::Card, done: impl FnOnce() + 'static) {
     use std::{
         cell::Cell,
@@ -344,9 +340,7 @@ pub fn verify_show_desktop(board: &Board, card: &crate::Card, done: impl FnOnce(
             observed.get()
         );
         if !(status.is_some_and(|state| state.success()) && restored && observed.get()) {
-            // Report outside the native callback so the test can unwind and clean up.
-            SHELL_CHECK_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
-            slint::quit_event_loop().unwrap();
+            crate::native_tests::abort_probe("Show Desktop failed".into());
             return;
         }
         done();
