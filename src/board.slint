@@ -2,7 +2,7 @@ import { Sprig, PaperSwitch, PaperHeading, MaterialSelector } from "paper.slint"
 import { Button, LineEdit, CheckBox, ScrollView, Palette, Slider } from "std-widgets.slint";
 import { Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
 import { SpendRow, ReceiptLine, Ledger, LedgerLink, PaymentField } from "spending.slint";
-import { CalendarCell, Sidebar, JournalHeader, JournalFilters } from "journal.slint";
+import { CalendarCell, Sidebar, LakeScene, JournalHeader, JournalFilters } from "journal.slint";
 export struct DateParts { year:int, month:int, day:int }
 
 component WheelColumn inherits Rectangle {
@@ -252,11 +252,15 @@ export global Deck {
 component CardFace inherits Rectangle {
     in property <Row> item;
     in property <bool> force-solid;
-    private property <color> base: root.item.soon ? Theme.paper : Theme.surface;
+    in property <bool> lead: true;
+    private property <bool> pending: root.item.days < 0 && !root.item.expired;
+    private property <string> due: root.pending ? root.item.progress-note :
+        (root.item.calendar=="" ? root.item.date : root.item.calendar)+" 到期";
+    private property <color> base: root.item.soon && !root.pending ? Theme.paper : Theme.surface;
     private property <int> fade: root.force-solid ? 0 : round(Deck.transparency);
     private property <color> ink: Deck.readable-ink(root.base, Theme.ink, root.fade);
     private property <color> detail: Deck.readable-ink(root.base, Theme.muted, root.fade);
-    private property <color> headline: Deck.readable-ink(root.base, root.item.soon ? Theme.warn : Theme.accent, root.fade);
+    private property <color> headline: Deck.readable-ink(root.base, root.item.soon && !root.pending ? Theme.warn : Theme.accent, root.fade);
     private property <length> label-size: Deck.size-index == 2 ? 15px : 13px;
     private property <length> number-size: Deck.size-index == 0 ? 21px : Deck.size-index == 2 ? 29px : 24px;
     height: Deck.row-height;
@@ -271,7 +275,7 @@ component CardFace inherits Rectangle {
             MemberMark {badge:root.item.badge;side:Deck.compact ? 18px : Deck.size-index==2 ? 25px : 21px;}
             Text {text:root.item.label;color:root.ink;font-size:root.label-size;font-weight:600;
                 horizontal-stretch:1;vertical-alignment:center;overflow:elide;}
-            if Deck.compact: Text {text:root.item.remaining;color:root.headline;font-size:root.label-size + 2px;
+            if Deck.compact: Text {text:root.item.days>0 ? root.item.days+" 天" : root.item.remaining;color:root.headline;font-size:root.label-size + 2px;
                 font-weight:650;vertical-alignment:center;max-width:parent.width*0.55;overflow:elide;}
             if !Deck.compact && root.item.soon && root.item.days>0: Text {
                 text:"即将到期";font-size:12px;color:root.headline;vertical-alignment:center;
@@ -280,15 +284,24 @@ component CardFace inherits Rectangle {
         if !Deck.compact: HorizontalLayout {
             spacing:6px;
             if root.item.days>0: Text {text:root.item.days;color:root.headline;
-                font-family:"Georgia";font-size:root.number-size + 7px;vertical-alignment:center;}
+                font-family:"Georgia";font-size:root.item.days>9999 ? 18px : root.item.days>999 ? 22px : root.number-size + 7px;vertical-alignment:center;}
             Text {text:root.item.days>0 ? "天" : root.item.remaining;
                 color:root.headline;font-size:root.item.days>0 ? 15px : root.number-size - 4px;
                 font-weight:600;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
-            if root.item.days>0: Sprig {ink:root.headline;opacity:0.58;width:root.number-size*1.95;height:root.number-size*1.4;}
+            if root.lead && root.item.days>0: Rectangle {
+                width:Deck.card-width * (root.item.days>999 ? 0.34 : 0.45);
+                LakeScene {
+                    width:parent.width; height:self.width * 112 / 320;
+                    y:(parent.height - self.height)/2;
+                }
+            }
+            if !root.lead && root.item.days>0: Sprig {
+                ink:root.headline;opacity:0.58;width:root.number-size*1.95;height:root.number-size*1.4;
+            }
         }
         HorizontalLayout {
             spacing:4px;
-            Text {text:(root.item.calendar=="" ? root.item.date : root.item.calendar)+" 到期";
+            Text {text:root.due;
                 font-size:Deck.size-index == 2 ? 13px : 12px;color:root.detail;
                 vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
             if root.item.fraction>=0: Text {text:root.item.percent+"%";font-size:12px;color:root.detail;
@@ -1577,6 +1590,7 @@ export component Card inherits Window {
         spacing:0px;
         for item[index] in root.items: CardFace {
             item:item;
+            lead:index==0;
             force-solid:root.glass-requested && !root.acrylic-active && !root.frost-active && !root.live-frost-active;
             if index+1<root.items.length: Rectangle {
                 x:Deck.inset; y:parent.height - 1px; width:parent.width - 2 * Deck.inset; height:1px; background:Theme.line;

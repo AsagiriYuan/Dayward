@@ -122,7 +122,7 @@ export component Sidebar inherits Rectangle {
 }
 
 // A paper boat at the lake. All layers share a single, fixed-aspect canvas.
-component LakeScene inherits Rectangle {
+export component LakeScene inherits Rectangle {
     Path {
         width:parent.width;height:parent.height;viewbox-width:320;viewbox-height:112;
         fill:Theme.dark ? #344540 : #f5ebd4;

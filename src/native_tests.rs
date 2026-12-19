@@ -584,6 +584,7 @@ pub(super) fn schedule(
             y: 240,
         }));
         slint::Timer::single_shot(std::time::Duration::from_millis(85), move || {
+            capture_deck(&card);
             assert!(card.get_dragging());
             assert_eq!(deck_origin(&card), (210, 210));
             assert!(store::load().unwrap().desktop_position.is_none());
@@ -1331,6 +1332,7 @@ fn verify_style_resize(ui: Board, card: Card) {
         assert!(desktop::has_round_corners(card.window()));
     };
     check_size(&card, 258., 116.);
+    capture_deck(&card);
     ui.global::<Deck>().set_size_index(2);
     ui.invoke_save_style(false);
     slint::Timer::single_shot(Duration::from_millis(220), move || {
@@ -1349,6 +1351,7 @@ fn verify_style_resize(ui: Board, card: Card) {
         ui.invoke_save_style(true);
         slint::Timer::single_shot(Duration::from_millis(220), move || {
             check_size(&card, 224., 68.);
+            capture_deck(&card);
             let frame = card.window().take_snapshot().unwrap();
             let sample = frame.as_slice()[((frame.height() / 2) * frame.width() + 8) as usize];
             assert!(
@@ -1552,6 +1555,72 @@ fn verify_reminder_close(ui: Board, tray: Rc<tray::Tray>) {
     });
 }
 
+fn journal_samples() -> Vec<Row> {
+    [
+        "夸克网盘",
+        "哔哩哔哩大会员",
+        "ChatGPT Plus",
+        "网易云音乐",
+        "私人阅读计划",
+    ]
+    .into_iter()
+    .zip([9, 17, 23, 26, 29])
+    .enumerate()
+    .map(|(i, (name, days))| Row {
+        source: i as i32,
+        label: name.into(),
+        badge: icons::resolve(name, ""),
+        calendar: members::calendar_date(today() + chrono::Days::new(days as u64), today()),
+        days,
+        date: (today() + chrono::Days::new(days as u64))
+            .to_string()
+            .into(),
+        remaining: store::countdown(days).into(),
+        soon: days <= 14,
+        fraction: days as f32 / 30.,
+        percent: (days * 100 + 15) / 30,
+        progress_note: format!("周期剩余 {}%", (days * 100 + 15) / 30).into(),
+        ..Default::default()
+    })
+    .collect::<Vec<_>>()
+}
+
+fn capture_deck(card: &Card) {
+    let Some(folder) = std::env::var_os("DAYWARD_FORM_PREVIEW_DIR") else {
+        return;
+    };
+    let original = card.get_items();
+    let count = original.row_count();
+    let rows = journal_samples()
+        .into_iter()
+        .take(count)
+        .collect::<Vec<_>>();
+    card.set_items(slint::ModelRc::new(slint::VecModel::from(rows)));
+    let dynamic = card.global::<Theme>().get_dynamic();
+    let scheme = card.get_scheme();
+    card.global::<Theme>().set_dynamic(false);
+    for (mode, name) in [(0, "light"), (1, "dark")] {
+        card.set_scheme(mode);
+        let frame = card.window().take_snapshot().unwrap();
+        let layout = if card.global::<Deck>().get_compact() {
+            "compact"
+        } else {
+            "standard"
+        };
+        image::save_buffer(
+            std::path::Path::new(&folder).join(format!("deck-{count}-{layout}-{name}.png")),
+            frame.as_bytes(),
+            frame.width(),
+            frame.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+    card.set_items(original);
+    card.set_scheme(scheme);
+    card.global::<Theme>().set_dynamic(dynamic);
+}
+
 fn verify_page_materials(ui: &Board, card: &Card) {
     ui.global::<Theme>().set_reduce_motion(true);
     let theme = ui.get_appearance();
@@ -1592,33 +1661,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         ui.set_desktop_view(matches!(page, "desktop" | "style"));
         ui.set_style_view(page == "style");
         if page == "board" {
-            let sample = [
-                "夸克网盘",
-                "哔哩哔哩大会员",
-                "ChatGPT Plus",
-                "网易云音乐",
-                "私人阅读计划",
-            ]
-            .into_iter()
-            .zip([9, 17, 23, 26, 29])
-            .enumerate()
-            .map(|(i, (name, days))| Row {
-                source: i as i32,
-                label: name.into(),
-                badge: icons::resolve(name, ""),
-                calendar: members::calendar_date(today() + chrono::Days::new(days as u64), today()),
-                days,
-                date: (today() + chrono::Days::new(days as u64))
-                    .to_string()
-                    .into(),
-                remaining: store::countdown(days).into(),
-                soon: days <= 14,
-                fraction: days as f32 / 30.,
-                percent: (days * 100 + 15) / 30,
-                progress_note: format!("周期剩余 {}%", (days * 100 + 15) / 30).into(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>();
+            let sample = journal_samples();
             ui.set_expired_count(0);
             ui.set_rows(slint::ModelRc::new(slint::VecModel::from(sample)));
         }
