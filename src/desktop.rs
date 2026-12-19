@@ -412,6 +412,41 @@ fn corner_alpha(x: i32, y: i32, width: i32, height: i32, radius: f32) -> u8 {
     ((radius + 0.5 - distance).clamp(0., 1.) * 255.).round() as u8
 }
 
+fn premultiplied_bgra(src: &slint::Rgba8Pixel, alpha: u8) -> [u8; 4] {
+    let channel = |n: u8| (u16::from(n) * u16::from(alpha) / 255) as u8;
+    [channel(src.b), channel(src.g), channel(src.r), alpha]
+}
+
+fn rounded_bgra(
+    pixels: &[slint::Rgba8Pixel],
+    output: &mut [[u8; 4]],
+    width: i32,
+    height: i32,
+    radius: f32,
+) {
+    // Keep the linear pass free of pixel coordinates and edge branches.
+    for (dst, src) in output.iter_mut().zip(pixels) {
+        *dst = premultiplied_bgra(src, src.a);
+    }
+    // Mirror coverage, never the underlying colors. Re-read the original
+    // alpha to avoid rounding twice on translucent wallpaper edges.
+    for y in 0..radius.floor() as i32 {
+        for x in 0..radius.floor() as i32 {
+            let mask = corner_alpha(x, y, width, height, radius);
+            if mask == 255 {
+                continue;
+            }
+            for row in [y, height - 1 - y] {
+                for col in [x, width - 1 - x] {
+                    let i = row as usize * width as usize + col as usize;
+                    let alpha = (u16::from(mask) * u16::from(pixels[i].a) / 255) as u8;
+                    output[i] = premultiplied_bgra(&pixels[i], alpha);
+                }
+            }
+        }
+    }
+}
+
 pub fn present_rounded(window: &slint::Window) {
     let Ok(hwnd) = hwnd(window) else { return };
     let old = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
@@ -456,18 +491,7 @@ pub fn present_rounded(window: &slint::Window) {
         }
         let output =
             std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), snapshot.as_slice().len());
-        for (index, (dst, src)) in output.iter_mut().zip(snapshot.as_slice()).enumerate() {
-            let index = index as i32;
-            let coverage = corner_alpha(index % width, index / width, width, height, radius);
-            let alpha = (u16::from(coverage) * u16::from(src.a) / 255) as u8;
-            let premultiply = |n: u8| (u16::from(n) * u16::from(alpha) / 255) as u8;
-            *dst = [
-                premultiply(src.b),
-                premultiply(src.g),
-                premultiply(src.r),
-                alpha,
-            ];
-        }
+        rounded_bgra(snapshot.as_slice(), output, width, height, radius);
 
         let was_layered = old & WS_EX_LAYERED != 0;
         if !was_layered {
@@ -590,6 +614,66 @@ pub fn has_round_corners(window: &slint::Window) -> bool {
             .all(|(x, y)| PtInRegion(region, x, y) == 0);
         DeleteObject(region);
         rounded
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rounded_pixels_match_reference() {
+    use std::{hint::black_box, time::Instant};
+    for (width, height, dpi) in [
+        (1, 1, 96),
+        (17, 13, 144),
+        (224, 68, 96),
+        (258, 348, 96),
+        (323, 435, 120),
+        (387, 522, 144),
+        (608, 792, 192),
+    ] {
+        let radius = corner_diameter(dpi).min(width).min(height) as f32 / 2.;
+        let pixels: Vec<_> = (0..width * height)
+            .map(|i| slint::Rgba8Pixel {
+                r: i as u8,
+                g: (i / 7) as u8,
+                b: (i / 11) as u8,
+                a: (i * 37) as u8,
+            })
+            .collect();
+        let reference = |pixels: &[slint::Rgba8Pixel], output: &mut [[u8; 4]]| {
+            for (index, (dst, src)) in output.iter_mut().zip(pixels).enumerate() {
+                let index = index as i32;
+                let coverage = corner_alpha(index % width, index / width, width, height, radius);
+                let alpha = (u16::from(coverage) * u16::from(src.a) / 255) as u8;
+                let premultiply = |n: u8| (u16::from(n) * u16::from(alpha) / 255) as u8;
+                *dst = [
+                    premultiply(src.b),
+                    premultiply(src.g),
+                    premultiply(src.r),
+                    alpha,
+                ];
+            }
+        };
+        let mut expected = vec![[0; 4]; pixels.len()];
+        let mut actual = expected.clone();
+        reference(&pixels, &mut expected);
+        rounded_bgra(&pixels, &mut actual, width, height, radius);
+        assert!(expected == actual, "{width}x{height} at {dpi} dpi");
+        if width >= 258 && std::env::var_os("DAYWARD_BENCH_PIXELS").is_some() {
+            type Draw<'a> = dyn Fn(&[slint::Rgba8Pixel], &mut [[u8; 4]]) + 'a;
+            let measure = |draw: &Draw<'_>, buf: &mut [[u8; 4]]| {
+                let start = Instant::now();
+                for _ in 0..150 {
+                    draw(black_box(&pixels), black_box(buf));
+                }
+                start.elapsed() / 150
+            };
+            let old = measure(&reference, &mut expected);
+            let new = measure(
+                &|src, dst| rounded_bgra(src, dst, width, height, radius),
+                &mut actual,
+            );
+            eprintln!("BGRA {width}x{height}: {old:?} -> {new:?}");
+        }
     }
 }
 

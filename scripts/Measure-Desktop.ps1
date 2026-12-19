@@ -30,6 +30,11 @@ namespace DaywardBenchmark {
         [DllImport("user32", CharSet=CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32")] private static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+        public static bool CloseBoard(IntPtr hwnd, int pid) {
+            GetWindowThreadProcessId(hwnd, out uint owner);
+            return owner == (uint)pid && PostMessageW(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        }
 
         [DllImport("user32")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
         [DllImport("user32")] private static extern IntPtr GetForegroundWindow();
@@ -78,9 +83,10 @@ $data = Join-Path $profile 'Dayward'
 New-Item -ItemType Directory -Path $data | Out-Null
 
 function Wait-For([scriptblock]$Ready, [string]$Failure) {
-    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    $timeout = [Diagnostics.Stopwatch]::StartNew()
+    while ($timeout.Elapsed.TotalSeconds -lt 3) {
         if (& $Ready) { return }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 10
     }
     throw $Failure
 }
@@ -105,13 +111,18 @@ try {
 
     $launch = @{ FilePath = $exe; WindowStyle = 'Hidden'; Environment = @{ LOCALAPPDATA = $profile }; PassThru = $true }
     if ($QuietLogin) { $launch.ArgumentList = @('--login', '--quiet') }
+    $launchClock = [Diagnostics.Stopwatch]::StartNew()
     $app = Start-Process @launch
+    $firstWindowMs = $null
     $boardWindow = [IntPtr]::Zero
     if ($QuietLogin) {
         # Include startup in the focus check, before the performance warm-up.
         for ($i = 0; $i -lt 60; $i++) {
             if ($app.HasExited -or -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) {
                 throw 'Quiet launch exited, took focus or opened an unexpected window.'
+            }
+            if ($null -eq $firstWindowMs -and [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)) {
+                $firstWindowMs = $launchClock.ElapsedMilliseconds
             }
             Start-Sleep -Milliseconds 50
         }
@@ -120,11 +131,12 @@ try {
         }
     } else {
         Wait-For { $app.Refresh(); -not $app.HasExited -and $app.MainWindowTitle -like '循日*' } 'The membership board did not open.'
+        $firstWindowMs = $launchClock.ElapsedMilliseconds
         $boardWindow = $app.MainWindowHandle
     }
     if (-not $BoardOnly -and -not $QuietLogin) {
         Wait-For { [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) } 'The deck did not attach.'
-        if (-not $app.CloseMainWindow()) { throw 'Could not close the board.' }
+        if (-not [DaywardBenchmark.Windows]::CloseBoard($boardWindow, $app.Id)) { throw 'Could not close the board.' }
         Wait-For {
             $app.Refresh()
             -not $app.HasExited -and -not [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -and [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)
@@ -152,7 +164,8 @@ try {
     $app.Refresh()
     $samples.Add($app.PrivateMemorySize64)
     $elapsed = $clock.Elapsed.TotalSeconds
-    $cpuPercent = 100 * ($app.TotalProcessorTime.TotalSeconds - $cpuStart) / $elapsed / [Environment]::ProcessorCount
+    $cpuSeconds = $app.TotalProcessorTime.TotalSeconds - $cpuStart
+    $cpuPercent = 100 * $cpuSeconds / $elapsed / [Environment]::ProcessorCount
     $os = Get-CimInstance Win32_OperatingSystem
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
     $memory = $samples | Measure-Object -Average -Maximum
@@ -165,6 +178,8 @@ try {
         LogicalProcessors = [Environment]::ProcessorCount
         Renderer = 'Slint software'
         Scenario = $scenario
+        FirstWindowMs = $firstWindowMs
+        CPUTimeMs = [Math]::Round($cpuSeconds * 1000, 3)
         Cards = if ($BoardOnly) { 0 } else { 3 }
         WarmupSeconds = $WarmupSeconds
         SampleSeconds = [Math]::Round($elapsed, 2)
