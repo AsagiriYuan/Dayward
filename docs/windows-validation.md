@@ -1,5 +1,13 @@
 # 循日 0.1.0 Windows 试用版验收记录
 
+## 预览版 7 · 首次使用和录入
+
+Windows 11 x64，Release 可执行文件 SHA-256 为 `B4AB6F9D5F6360522F10BC1934A5675A44D8DD993FB0B1DA5D9896927C623072`。格式、Clippy、52 项完整回归和独立首次使用场景通过。便携包已核对程序、试用说明、许可声明和 SHA-256。
+
+- 独立空存档下检查 [780 × 570 浅色](screenshots/first-page.png) 与 [490 × 355 深色](screenshots/first-page-dark.png)。用 Slint 指针事件验证「从备份恢复」进入备份设置，返回后「添加会员」打开资料抽屉。
+- 逐项点击天、年、月，检查选择值。按三个月录入「阅读季卡」，核对[周期表单](screenshots/first-period.png)、[保存反馈](screenshots/first-saved.png)和磁盘记录。选择无匹配日期，再点击「查看全部会员」，核对列表恢复。
+- 检查[窄窗口提醒设置](screenshots/reminders.png)。本轮没有重新测试全屏游戏、真实多屏或读屏软件。
+
 ## 预览版 6 · 实时磨砂与前台焦点
 
 本机单屏 2560 × 1440，Wallpaper Engine 的 DX11 渲染窗口正在输出画面。使用独立测试存档。正式构建的可执行文件 SHA-256 为 `FAC1309A5AB827ABF40C2E9EE122E07BADB6079B2072C4E091AD092DB391B46A`。ZIP 内容及校验文件一致。格式、Clippy 和全部 52 项 Release 测试通过，以下为同一版本额外运行的原生场景。

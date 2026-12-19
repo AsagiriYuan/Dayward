@@ -1,8 +1,15 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.6
+## 未发布 · v0.1.0-preview.7
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.5。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.6。
+
+### preview.7 手帐与录入
+
+- 空手帐提供「添加会员」和「从备份恢复」两个入口，已有记录时直接显示原看板。筛选无结果时可一键查看全部会员。
+- 添加和续费的周期单位、免打扰时段改为分段选择，提前提醒天数使用手帐开关。
+- 保存、续费和删除提示在标题区轻移淡入，不改变列表布局。键盘聚焦主按钮时增加外圈，窄窗口为日期留出更多空间。
+- 增加首次使用原生回归，覆盖浅色、最小深色窗口、恢复入口、按周期录入、保存和日期筛选。
 
 ### preview.6 实时磨砂
 

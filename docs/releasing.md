@@ -30,6 +30,7 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 
 | 场景 | 额外环境变量 | 验收方法 |
 | --- | --- | --- |
+| 首次使用 | `DAYWARD_RUN_FIRST_PAGE` | 独立空存档下点击恢复与添加入口，切换周期单位，保存并清除日期筛选。可将 `DAYWARD_FORM_PREVIEW_DIR` 指向已存在的目录保存截图 |
 | 外部窗口遮挡 | `DAYWARD_RUN_PASSIVE_TEST` | 静默启动，将测试卡放在已有前台应用窗口下方。三种材质各检查 18 次，要求卡片中心和四角一直由同一窗口覆盖，循日保持后台 |
 | 实时磨砂暂停与恢复 | `DAYWARD_RUN_PASSIVE_TEST`、`DAYWARD_RUN_WALLPAPER_ENGINE_TEST` | 在普通前台窗口下运行，要求 Wallpaper Engine 有真实画面。模拟该窗口覆盖整块屏幕，检查停止取帧、释放图像、恢复取帧和手动停用 |
 | 无边框全屏 | `DAYWARD_RUN_OCCLUSION_TEST` | 三种卡片材质各采样 18 次，核对前台窗口、卡片位置命中和置顶状态。期间模拟任务栏重建 |
