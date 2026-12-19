@@ -52,6 +52,7 @@ namespace DaywardBenchmark {
             }, IntPtr.Zero);
             return quiet;
         }
+        [DllImport("dwmapi")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
         public static bool HasVisibleDesktopCard(int pid, bool acrylic) {
             bool found = false;
             EnumWindows((top, _) => {
@@ -59,7 +60,9 @@ namespace DaywardBenchmark {
                     // The DWM card is a non-activating popup. Reject fallback child cards.
                     GetWindowThreadProcessId(top, out uint process);
                     found = process == (uint)pid && IsWindowVisible(top)
-                        && (GetWindowLongW(top, -20) & 0x08000000) != 0;
+                        && (GetWindowLongW(top, -20) & 0x08000000) != 0
+                        // DWMWA_SYSTEMBACKDROP_TYPE must be DWMSBT_TRANSIENTWINDOW.
+                        && DwmGetWindowAttribute(top, 38, out int backdrop, sizeof(int)) == 0 && backdrop == 3;
                     return !found;
                 }
                 IntPtr view = FindWindowEx(top, IntPtr.Zero, "SHELLDLL_DefView", null);
@@ -136,6 +139,11 @@ try {
     }
     if (-not $BoardOnly -and -not $QuietLogin) {
         Wait-For { [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) } 'The deck did not attach.'
+        # A card can be visible while winit is still attaching it to the desktop.
+        Start-Sleep -Milliseconds 200
+        if (-not [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)) {
+            throw 'The requested card material did not persist through startup.'
+        }
         if (-not [DaywardBenchmark.Windows]::CloseBoard($boardWindow, $app.Id)) { throw 'Could not close the board.' }
         Wait-For {
             $app.Refresh()
@@ -193,7 +201,10 @@ try {
     [pscustomobject]$result
 }
 finally {
-    if ($app -and -not $app.HasExited) { Stop-Process -InputObject $app }
+    if ($app -and -not $app.HasExited) {
+        Stop-Process -InputObject $app
+        $app.WaitForExit()
+    }
     foreach ($file in @('members.json','members.bak')) {
         $candidate = Join-Path $data $file
         if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate }
