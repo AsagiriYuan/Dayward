@@ -838,6 +838,22 @@ fn preview_first_page(ui: &Board) {
     ui.window().set_size(slint::LogicalSize::new(780., 570.));
     slint::Timer::single_shot(Duration::from_millis(750), move || {
         save_billing_shot(&ui, "first-page");
+        ui.global::<Theme>().set_reduce_motion(true);
+        board_click(&ui, 90., 128.);
+        save_billing_shot(&ui, "empty-ledger");
+        board_click(&ui, 488., 439.);
+        if !ui.get_editing() {
+            return abort_probe("Empty ledger add failed".into());
+        }
+        ui.set_editing(false);
+        board_click(&ui, 90., 171.);
+        save_billing_shot(&ui, "empty-desktop");
+        board_click(&ui, 488., 407.);
+        if !ui.get_editing() {
+            return abort_probe("Empty desktop add failed".into());
+        }
+        ui.set_editing(false);
+        board_click(&ui, 90., 84.);
         board_click(&ui, 552., 450.);
         if !ui.get_backup_view() || !ui.get_settings_view() {
             return abort_probe("Restore did not open backup settings".into());
@@ -848,6 +864,12 @@ fn preview_first_page(ui: &Board) {
         ui.window().set_size(slint::LogicalSize::new(490., 355.));
         slint::Timer::single_shot(Duration::from_millis(350), move || {
             save_billing_shot(&ui, "first-page-dark");
+            ui.set_spending_open(true);
+            save_billing_shot(&ui, "empty-ledger-dark");
+            ui.set_spending_open(false);
+            ui.set_desktop_view(true);
+            save_billing_shot(&ui, "empty-desktop-dark");
+            ui.set_desktop_view(false);
             ui.set_scheme(0);
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(300), move || {

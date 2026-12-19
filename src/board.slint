@@ -343,6 +343,57 @@ component StylePreview inherits Rectangle {
     }
 }
 
+component EmptySection inherits Rectangle {
+    in property <bool> desktop;
+    in property <bool> has-members;
+    callback proceed();
+    private property <bool> small:self.height < 260px;
+    VerticalLayout {
+        x:0;y:0;width:parent.width;height:parent.height;
+        alignment:LayoutAlignment.center; spacing:root.small ? 8px : 13px;
+        if root.height>=188px: HorizontalLayout {
+            alignment:LayoutAlignment.center;
+            Rectangle {
+                width:root.small ? 110px : 154px;height:self.width*0.58;
+                Path {
+                    width:parent.width;height:parent.height;viewbox-width:154;viewbox-height:90;
+                    fill:Theme.selected;
+                    commands:"M9 59 Q10 40 27 37 Q38 9 73 13 Q113 3 124 35 Q149 42 144 63 Q132 84 72 82 Q9 85 9 59Z";
+                }
+                Sprig {x:parent.width*0.61;y:parent.height*0.03;width:parent.width*0.32;height:parent.height*0.42;}
+                Path {
+                    width:parent.width;height:parent.height;viewbox-width:154;viewbox-height:90;
+                    stroke:Theme.accent;stroke-width:2px;fill:Theme.surface;
+                    commands:root.desktop ? "M40 22H106Q111 22 111 27V61Q111 66 106 66H40Q35 66 35 61V27Q35 22 40 22Z M73 66V74M56 74H90" :
+                        "M43 34L91 15Q94 14 95 18L98 34Z M41 33H103Q108 33 108 38V68Q108 73 103 73H41Q36 73 36 68V38Q36 33 41 33Z";
+                }
+                Path {
+                    width:parent.width;height:parent.height;viewbox-width:154;viewbox-height:90;
+                    stroke:Theme.accent;stroke-width:1.5px;fill:Theme.paper;
+                    commands:root.desktop ? "M45 32H75V55H45Z M81 37H101M81 45H95" :
+                        "M112 45H93Q84 45 84 53Q84 61 93 61H112Z M48 44H65";
+                }
+                Path {
+                    width:parent.width;height:parent.height;viewbox-width:154;viewbox-height:90;
+                    fill:Theme.warn;
+                    commands:root.desktop ? "M54 41H66V44H54Z M54 47H61V50H54Z" : "M91 53A3 3 0 1 0 97 53A3 3 0 1 0 91 53Z";
+                }
+            }
+        }
+        Text {text:root.desktop ? "把倒计时放到桌面" : "还没有消费记录";
+            font-family:"Noto Serif SC";font-weight:700;font-size:root.small ? 19px : 23px;
+            color:Theme.ink;horizontal-alignment:center;}
+        Text {text:root.desktop ? "添加会员后，最多可选三张桌面卡。" :
+            root.has-members ? "在看板中打开会员，填写「订阅实付」即可记账。" : "添加会员时填写「订阅实付」，账本会自动汇总。";
+            color:Theme.muted;font-size:13px;horizontal-alignment:center;wrap:word-wrap;}
+        HorizontalLayout {
+            alignment:LayoutAlignment.center;padding-top:root.small ? 4px : 9px;
+            Action {width:130px;primary:true;add:!root.has-members;
+                label:root.has-members ? "前往会员看板" : "添加会员";clicked=>{root.proceed();}}
+        }
+    }
+}
+
 component FirstPage inherits Rectangle {
     callback create();
     callback restore();
@@ -840,9 +891,10 @@ export component Board inherits Window {
        }
        theme-switch=>{root.toggle-theme();}
    }
-   Rectangle {
-   x:root.rail-width + (root.width<745px ? 0px : root.travel*14px);
-   y:root.lift * 6px + (root.width<745px ? root.travel*9px : 0px);
+   page-body := Rectangle {
+   private property <length> dx:root.width<745px ? 0px : root.travel*14px;
+   private property <length> dy:root.lift * 6px + (root.width<745px ? root.travel*9px : 0px);
+   x:root.rail-width + self.dx;y:self.dy;
    width:parent.width - root.rail-width;height:parent.height;
    opacity:1 - 0.18 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
@@ -850,10 +902,15 @@ export component Board inherits Window {
    padding-top:root.home || root.section==1 ? 0px : 20px;
    padding-bottom:root.home ? 0px : 16px;
    spacing:root.home ? 0px : 10px;
-   if root.home || root.section==1:JournalHeader {
+   if root.home || root.section==1:Rectangle {
        height:root.height<490px ? 84px : clamp(root.height*0.21,99px,200px);
-       title:root.home ? "订阅手帐" : "消费账本";stamp:root.day-stamp;
-       reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
+       // Keep the shared landscape anchored while the page beneath it moves.
+       JournalHeader {
+           width:parent.width;height:parent.height;
+           x:-page-body.dx;y:-page-body.dy;
+           title:root.home ? "订阅手帐" : "消费账本";stamp:root.day-stamp;
+           reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
+       }
    }
    if root.home && root.all-rows.length==0: FirstPage {
        vertical-stretch:1;small:root.height<470px;reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
@@ -865,7 +922,7 @@ export component Board inherits Window {
        choose(index)=>{root.picked-date="";root.filter=index;root.filter-changed();}
        create=>{root.create();}
    }
-   if root.section==1:Ledger {
+   if root.section==1 && root.spending-rows.length>0:Ledger {
        vertical-stretch:1;
        entries:root.spending-rows;amount:root.spending-total;count:root.spending-count;
        selected:root.bill-source;title:root.bill-title;lines:root.bill-entries;
@@ -884,6 +941,14 @@ export component Board inherits Window {
            width:294px;subtle:true;labels:["通用","到期提醒","备份与恢复"];
            active:root.backup-view ? 2 : root.reminder-view ? 1 : 0;
            choose(i)=>{root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
+       }
+   }
+   if (root.section==1 && root.spending-rows.length==0) ||
+       (root.desktop-view && !root.style-view && root.all-rows.length==0): EmptySection {
+       vertical-stretch:1;desktop:root.desktop-view;has-members:root.all-rows.length>0;
+       proceed=>{
+           if root.all-rows.length>0 {root.filter=0;root.show-expired=root.expired-count==root.all-rows.length;root.navigate(0);}
+           else {root.create();}
        }
    }
    if !root.editing && root.desktop-view && root.style-view: ScrollView {
@@ -938,7 +1003,7 @@ export component Board inherits Window {
            }
        }
    }
-   if !root.editing && root.desktop-view && !root.style-view: VerticalLayout {
+   if !root.editing && root.desktop-view && !root.style-view && root.all-rows.length>0: VerticalLayout {
        spacing:8px; vertical-stretch:1;
        HorizontalLayout {
            height:36px;
@@ -947,8 +1012,7 @@ export component Board inherits Window {
                label:root.desktop-visible ? "隐藏桌面卡" : "显示桌面卡";clicked=>{root.desktop();}
            }
        }
-       if root.all-rows.length==0: Text {text:"添加会员后可选入桌面。";color:Theme.muted;}
-       if root.all-rows.length>0: ScrollView {
+       ScrollView {
            vertical-stretch:1;
            VerticalLayout {
                padding-right:14px;

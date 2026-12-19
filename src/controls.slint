@@ -108,7 +108,9 @@ export component Tabs inherits Rectangle {
         width:root.subtle ? root.slot - 6px : 44px; height:root.subtle ? 30px : 3px;
         y:root.subtle ? 3px : parent.height + 8px; border-radius:self.height/2;
         x:(root.slot - self.width)/2 + max(0,root.active) * root.slot;
-        background:root.subtle ? Theme.panel : Theme.accent;
+        background:root.subtle ? (Theme.dark ? Theme.selected : Theme.panel) : Theme.accent;
+        border-width:root.subtle && Theme.dark ? 1px : 0px;
+        border-color:Theme.accent.with-alpha(0.55);
         animate x {duration:Theme.reduce-motion ? 0ms : 225ms; easing:cubic-bezier(0.23,1,0.32,1);}
     }
     for title[index] in root.labels: Action {

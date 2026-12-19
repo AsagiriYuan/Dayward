@@ -136,7 +136,19 @@ fn frame(ui: Board, mut output: File, n: u32) {
             assert_eq!(moved.days, 45);
         }
         467 => assert!(ui.get_rest() > 0. && ui.get_rest() < 1.),
-        494 => {
+        494 => click(90., 128.),
+        508 => {
+            assert!(ui.get_spending_open());
+            assert_eq!(ui.get_spending_rows().row_count(), 0);
+            click(488., 439.);
+        }
+        522 => {
+            assert!(!ui.get_spending_open());
+            assert_eq!(ui.get_rows().row_count(), 2);
+            key(Key::Escape);
+            assert!(!ui.get_style_view());
+        }
+        530 => {
             assert_eq!(ui.get_rest(), 0.);
             ui.global::<Theme>().set_reduce_motion(true);
             ui.set_desktop_view(true);

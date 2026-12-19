@@ -54,7 +54,6 @@ export component Ledger inherits VerticalLayout {
         vertical-stretch:1;
         VerticalLayout {
             padding-right:10px;alignment:LayoutAlignment.start;
-            if root.entries.length==0:Text {height:84px;text:"在会员资料中记录实付金额后，这里会显示消费明细。";wrap:word-wrap;color:Theme.muted;vertical-alignment:center;horizontal-alignment:center;}
             for item in root.entries:Rectangle {
                 animate background {duration:Theme.reduce-motion ? 0ms : 135ms;}
                 height:66px;border-radius:9px;background:hit.has-hover ? Theme.soft : transparent;
