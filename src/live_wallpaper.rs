@@ -29,6 +29,7 @@ use windows_sys::Win32::{
 };
 
 pub const FRAME_INTERVAL: Duration = Duration::from_millis(125);
+const IDLE_INTERVAL: Duration = Duration::from_millis(500);
 
 const BOARD: usize = 0;
 const DECK: usize = 1;
@@ -383,12 +384,12 @@ impl Stream {
     }
 }
 
-pub fn is_full_screen(card: HWND) -> bool {
+fn is_full_screen(card: HWND, foreground: HWND) -> bool {
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
     };
-    let foreground = unsafe { GetForegroundWindow() };
-    if foreground == card
+    if foreground.is_null()
+        || foreground == card
         || foreground == unsafe { GetShellWindow() }
         || foreground == unsafe { GetDesktopWindow() }
     {
@@ -402,7 +403,16 @@ pub fn is_full_screen(card: HWND) -> bool {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    unsafe { GetMonitorInfoW(monitor, &mut info) != 0 && contains(bounds, info.rcMonitor) }
+    if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return false;
+    }
+    #[cfg(test)]
+    let bounds = if TEST_COVER_MONITOR.get() {
+        info.rcMonitor
+    } else {
+        bounds
+    };
+    contains(bounds, info.rcMonitor)
 }
 
 fn wants_board(ui: &crate::Board) -> bool {
@@ -420,6 +430,7 @@ struct MoveHook {
     board: slint::Weak<crate::Board>,
     deck: std::rc::Weak<crate::deck::Cards>,
     state: RefCell<State>,
+    timer: slint::Timer,
     window: Cell<HWND>,
     moving: Cell<bool>,
 }
@@ -454,7 +465,16 @@ impl MoveHook {
         ) else {
             return false;
         };
-        state.tick(&ui, &card.current())
+        let repaint = state.tick(&ui, &card.current());
+        // While paused (e.g. a game covers this monitor), only check for
+        // resumption. A move or settings change still updates immediately.
+        let interval = state.interval();
+        if self.timer.running() && self.timer.interval() != interval {
+            self.timer.set_interval(interval);
+        }
+        #[cfg(test)]
+        TEST_INTERVAL.set(self.timer.interval());
+        repaint
     }
 
     fn paint_during_move(&self, hwnd: HWND) {
@@ -474,6 +494,8 @@ impl MoveHook {
 #[cfg(test)]
 thread_local! {
     static MOVING_WINDOW: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    pub(crate) static TEST_COVER_MONITOR: Cell<bool> = const { Cell::new(false) };
+    pub(crate) static TEST_INTERVAL: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
 unsafe extern "system" fn move_proc(
@@ -537,8 +559,8 @@ unsafe extern "system" fn move_proc(
 
 pub fn bind(ui: &crate::Board, cards: &Rc<crate::deck::Cards>) {
     use slint::{Timer, TimerMode};
-    let timer = Timer::default();
     let hook = Rc::new(MoveHook {
+        timer: Timer::default(),
         board: ui.as_weak(),
         deck: Rc::downgrade(cards),
         state: RefCell::new(State::default()),
@@ -552,7 +574,7 @@ pub fn bind(ui: &crate::Board, cards: &Rc<crate::deck::Cards>) {
         let card = card.current();
         let board_wants_live = wants_board(&ui);
         if !board_wants_live && !wants_deck(&ui) {
-            timer.stop();
+            hook.timer.stop();
             hook.state.borrow_mut().clear(&ui, &card);
             return;
         }
@@ -560,10 +582,13 @@ pub fn bind(ui: &crate::Board, cards: &Rc<crate::deck::Cards>) {
             hook.install(hwnd);
         }
         hook.tick();
-        if !timer.running() {
-            let hook = hook.clone();
-            timer.start(TimerMode::Repeated, FRAME_INTERVAL, move || {
-                if !hook.moving.get() {
+        if !hook.timer.running() {
+            let weak = Rc::downgrade(&hook);
+            let interval = hook.state.borrow().interval();
+            hook.timer.start(TimerMode::Repeated, interval, move || {
+                if let Some(hook) = weak.upgrade()
+                    && !hook.moving.get()
+                {
                     hook.tick();
                 }
             });
@@ -601,10 +626,20 @@ struct Session {
 }
 
 impl State {
+    fn interval(&self) -> Duration {
+        if self.sessions.is_empty() {
+            IDLE_INTERVAL
+        } else {
+            FRAME_INTERVAL
+        }
+    }
+
     fn clear(&mut self, ui: &crate::Board, card: &crate::Card) {
         *self = Self::default();
         ui.set_board_live_view(Default::default());
+        ui.set_board_live_image(Default::default());
         card.set_live_frost_active(false);
+        card.set_live_frost_image(Default::default());
         if let Ok(hwnd) = crate::desktop::hwnd(card.window()) {
             restore_desktop(ui, card, hwnd);
         }
@@ -655,11 +690,15 @@ impl State {
         let foreground = unsafe { GetForegroundWindow() };
         let board_area = board
             .filter(|hwnd| {
-                wants_board(ui) && unsafe { IsIconic(*hwnd) } == 0 && !is_full_screen(*hwnd)
+                wants_board(ui)
+                    && unsafe { IsIconic(*hwnd) } == 0
+                    && !is_full_screen(*hwnd, foreground)
             })
             .and_then(client_bounds);
         let deck_area = deck
-            .filter(|hwnd| wants_deck(ui) && (Some(foreground) == board || !is_full_screen(*hwnd)))
+            .filter(|hwnd| {
+                wants_deck(ui) && (Some(foreground) == board || !is_full_screen(*hwnd, foreground))
+            })
             .and_then(rect)
             .map(bounds);
         let mut sources = [
@@ -797,6 +836,8 @@ impl State {
                 });
             } else {
                 ui.set_board_live_view(Default::default());
+                ui.set_board_live_image(Default::default());
+                self.board_frame = None;
             }
         }
         self.displayed_crops[BOARD] = view.map(|(crop, _)| crop);
@@ -807,6 +848,7 @@ impl State {
         });
         if !deck_connected && self.displayed_crops[DECK].take().is_some() {
             card.set_live_frost_active(false);
+            card.set_live_frost_image(Default::default());
             card.invoke_repaint_desktop();
         }
         let status = match self.displayed_crops.map(|crop| crop.is_some()) {
@@ -818,7 +860,9 @@ impl State {
             _ if board_area.is_some() || deck_area.is_some() => "等待 Wallpaper Engine 的桌面画面",
             _ => "实时模糊已暂停",
         };
-        ui.set_live_wallpaper_status(status.into());
+        if ui.get_live_wallpaper_status() != status {
+            ui.set_live_wallpaper_status(status.into());
+        }
         board_repaint
     }
 }

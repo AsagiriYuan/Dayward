@@ -120,6 +120,10 @@ pub(super) fn schedule(
         return;
     }
     if launch == login::Launch::Quiet {
+        if occlusion::passive_requested() {
+            occlusion::start_passive(ui, cards.clone(), test_tray);
+            return;
+        }
         verify_quiet(ui, cards.clone(), test_tray, data);
         return;
     }
@@ -1846,6 +1850,10 @@ fn native_flow() {
     let _cleanup = Cleanup;
     let path = test_dir.path().join("members.json");
     store::TEST_PATH.set(path.clone()).unwrap();
+    if occlusion::passive_requested() {
+        occlusion::run_passive();
+        return;
+    }
     if std::env::var_os("DAYWARD_MOTION_CAPTURE").is_some() {
         motion::seed();
         run().unwrap();
