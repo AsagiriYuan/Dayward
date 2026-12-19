@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::os::windows::ffi::OsStrExt;
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -201,9 +201,11 @@ pub struct Recovery {
 
 impl Recovery {
     pub fn restore(self) -> io::Result<(Store, Option<PathBuf>)> {
-        if read_optional(&self.path)? != self.damaged {
+        if read_optional(&self.path)? != self.damaged
+            || read_bounded(&self.path.with_extension("bak"))? != self.backup
+        {
             return Err(io::Error::other(
-                "主存档在确认期间发生变化，请重新打开循日。",
+                "主存档或备份在确认期间发生变化，请重新打开循日。",
             ));
         }
 
@@ -224,8 +226,23 @@ impl Recovery {
     }
 }
 
+pub(crate) fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    let file = fs::File::open(path)?;
+    let too_large = || io::Error::other("存档或备份超过 64 MiB，请检查文件。原文件已保留。");
+    if file.metadata()?.len() > MAX_BYTES {
+        return Err(too_large());
+    }
+    // Bound the actual read as well: another writer can extend the file.
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
 pub(crate) fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
+    match read_bounded(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -354,12 +371,19 @@ pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
 }
 
 fn atomic_write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    stage_and_replace(dest, |file| file.write_all(bytes))
+}
+
+fn stage_and_replace(
+    dest: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
     // A stale or locked .tmp must never be truncated. Keep the staging file
     // beside the destination so replacement is atomic on the same volume.
     let mut file = tempfile::Builder::new()
         .prefix(".dayward-")
         .tempfile_in(dest.parent().unwrap())?;
-    file.write_all(bytes)?;
+    write(file.as_file_mut())?;
     file.as_file().sync_all()?;
     let tmp = file.into_temp_path();
 
@@ -398,6 +422,46 @@ pub fn ratio(m: &Member, now: NaiveDate) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_store_or_backup_is_not_read_or_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("members.json");
+        let backup = main.with_extension("bak");
+        let Startup::Ready(store) = startup_at(main.clone()).unwrap() else {
+            panic!()
+        };
+        fs::File::create(&main)
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        assert!(startup_at(main.clone()).is_err());
+        assert!(save_at(&main, &store).is_err());
+        assert_eq!(fs::metadata(&main).unwrap().len(), MAX_BYTES + 1);
+        assert!(!backup.exists());
+        fs::rename(&main, &backup).unwrap();
+        assert!(startup_at(main.clone()).is_err());
+        assert!(!main.exists());
+    }
+
+    #[test]
+    fn disk_full_after_partial_write_preserves_original_and_cleans_staging() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("members.json");
+        fs::write(&dest, b"original").unwrap();
+        let error = stage_and_replace(&dest, |file| {
+            file.write_all(b"partial")?;
+            Err(io::Error::from_raw_os_error(
+                windows_sys::Win32::Foundation::ERROR_DISK_FULL as i32,
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+        assert_eq!(fs::read(&dest).unwrap(), b"original");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        atomic_write(&dest, b"retry").unwrap();
+        assert_eq!(fs::read(dest).unwrap(), b"retry");
+    }
     #[test]
     fn interrupted_staging_file_cannot_replace_a_valid_store() {
         let dir = tempfile::tempdir().unwrap();
@@ -509,6 +573,14 @@ mod tests {
         fs::write(&path, damaged).unwrap();
         let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
             panic!("expected backup")
+        };
+        fs::write(&backup, b"changed backup").unwrap();
+        assert!(candidate.restore().is_err());
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+        assert_eq!(fs::read(&backup).unwrap(), b"changed backup");
+        fs::write(&backup, &previous).unwrap();
+        let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
+            panic!("expected original backup")
         };
         let (recovered, preserved) = candidate.restore().unwrap();
         assert_eq!(recovered.appearance, 1);

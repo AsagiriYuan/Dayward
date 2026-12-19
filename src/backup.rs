@@ -14,12 +14,12 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
     fs,
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
     rc::Rc,
 };
 
-use store::MAX_BYTES;
+use store::{MAX_BYTES, read_bounded as read_file};
 mod merge;
 use merge::Revision;
 const FORMAT: &str = "Dayward";
@@ -105,17 +105,6 @@ impl Backup {
         }
         Ok(())
     }
-}
-
-fn read_file(path: &Path) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(io::Error::other("备份文件超过 64 MiB"));
-    }
-    Ok(bytes)
 }
 
 fn encode(state: &Store) -> io::Result<Vec<u8>> {
