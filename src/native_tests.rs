@@ -146,6 +146,10 @@ pub(super) fn schedule(
         });
     }
     let verify_acrylic = !restart && std::env::var_os("DAYWARD_RUN_ACRYLIC_TEST").is_some();
+    if !restart && std::env::var_os("DAYWARD_RUN_FIRST_PAGE").is_some() {
+        preview_first_page(ui);
+        return;
+    }
     if !restart {
         // The journal starts on opaque paper. Keep the sampling area clear
         // of the editor drawer until both Acrylic frames have been checked.
@@ -824,6 +828,63 @@ fn verify_import(ui: &Board) {
     assert!(store::load().unwrap().members.is_empty());
     ui.set_settings_view(false);
     ui.set_backup_view(false);
+}
+
+fn preview_first_page(ui: &Board) {
+    use std::time::Duration;
+    let ui = ui.clone_strong();
+    ui.set_scheme(0);
+    ui.window().set_size(slint::LogicalSize::new(780., 570.));
+    slint::Timer::single_shot(Duration::from_millis(750), move || {
+        save_billing_shot(&ui, "first-page");
+        board_click(&ui, 552., 450.);
+        if !ui.get_backup_view() || !ui.get_settings_view() {
+            return abort_probe("Restore did not open backup settings".into());
+        }
+        ui.set_settings_view(false);
+        ui.global::<Theme>().set_reduce_motion(true);
+        ui.set_scheme(1);
+        ui.window().set_size(slint::LogicalSize::new(490., 355.));
+        slint::Timer::single_shot(Duration::from_millis(350), move || {
+            save_billing_shot(&ui, "first-page-dark");
+            ui.set_scheme(0);
+            ui.window().set_size(slint::LogicalSize::new(780., 570.));
+            slint::Timer::single_shot(Duration::from_millis(300), move || {
+                board_click(&ui, 420., 450.);
+                if !ui.get_editing() {
+                    return abort_probe("Add action did not open editor".into());
+                }
+                ui.set_member_name("阅读季卡".into());
+                board_click(&ui, 676., 178.);
+                for (x, unit) in [(580., 0), (706., 2), (642., 1)] {
+                    board_click(&ui, x, 265.);
+                    if ui.get_date_mode() != 1 || ui.get_period_unit() != unit {
+                        return abort_probe(format!("Period selector did not select {unit}"));
+                    }
+                }
+                ui.set_period_amount("3".into());
+                save_billing_shot(&ui, "first-period");
+                ui.global::<Theme>().set_reduce_motion(false);
+                board_click(&ui, 700., 528.);
+                if ui.get_editing() || ui.get_all_rows().row_count() != 1 {
+                    return abort_probe(format!("Save failed: {}", ui.get_message()));
+                }
+                slint::Timer::single_shot(Duration::from_millis(500), move || {
+                    save_billing_shot(&ui, "first-saved");
+                    ui.set_picked_date("2025-01-01".into());
+                    ui.invoke_filter_changed();
+                    if ui.get_rows().row_count() != 0 {
+                        return abort_probe("Unmatched date should have no results".into());
+                    }
+                    board_click(&ui, 482., 260.);
+                    if !ui.get_picked_date().is_empty() || ui.get_rows().row_count() != 1 {
+                        return abort_probe("Clear date filter did not restore the member".into());
+                    }
+                    slint::quit_event_loop().unwrap();
+                });
+            });
+        });
+    });
 }
 
 fn save_billing_shot(ui: &Board, name: &str) {
@@ -1860,6 +1921,11 @@ fn native_flow() {
         return;
     }
     run().unwrap();
+    if std::env::var_os("DAYWARD_RUN_FIRST_PAGE").is_some() {
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
+        assert_eq!(store::load().unwrap().members.len(), 1);
+        return;
+    }
     assert!(path.is_file());
     assert!(store::load().unwrap().desktop_enabled);
     let mut saved = store::load().unwrap();

@@ -126,7 +126,7 @@ export component JournalHeader inherits Rectangle {
     in property <string> stamp;
     in property <image> scene;
     in property <float> reveal:1;
-    Image {width:parent.width*0.59;height:parent.height*0.94;x:parent.width - self.width;y:(parent.height - self.height)/2;source:root.scene;image-fit:contain;opacity:root.reveal;}
+    Image {width:parent.width*(root.width<460px ? 0.49 : 0.59);height:parent.height*0.94;x:parent.width - self.width;y:(parent.height - self.height)/2;source:root.scene;image-fit:contain;opacity:root.reveal;}
     Text {x:0;text:root.title;y:parent.height*0.5 - self.height/2 - 13px;height:44px;color:Theme.accent;font-family:"Noto Serif SC";font-size:clamp(25px,parent.width*0.056,38px);font-weight:800;vertical-alignment:center;}
     Rectangle {x:0;width:19px;height:1px;y:parent.height*0.5 + 22px;background:Theme.warn;}
     Text {x:28px;y:parent.height*0.5 + 10px;height:24px;vertical-alignment:center;

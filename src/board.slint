@@ -1,5 +1,5 @@
 import { Sprig, PaperSwitch, PaperHeading, MaterialSelector } from "paper.slint";
-import { Button, LineEdit, CheckBox, ScrollView, Palette, ComboBox, Slider } from "std-widgets.slint";
+import { Button, LineEdit, CheckBox, ScrollView, Palette, Slider } from "std-widgets.slint";
 import { Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
 import { SpendRow, ReceiptLine, Ledger, LedgerLink, PaymentField } from "spending.slint";
 import { CalendarCell, Sidebar, JournalHeader, JournalFilters } from "journal.slint";
@@ -330,17 +330,63 @@ component StylePreview inherits Rectangle {
     }
 }
 
+component FirstPage inherits Rectangle {
+    callback create();
+    callback restore();
+    in property <float> reveal;
+    in property <bool> small;
+    VerticalLayout {
+        alignment:LayoutAlignment.center;spacing:root.small ? 6px : 12px;
+        HorizontalLayout {
+            alignment:LayoutAlignment.center;
+            Rectangle {
+                width:root.small ? 120px : 180px; height:self.width * 0.62;
+                opacity:root.reveal;
+                Rectangle {
+                    width:parent.width; height:parent.height; y:10px * (1 - root.reveal);
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        fill:Theme.selected;commands:"M13 76 Q7 59 32 49 Q36 14 83 16 C129 3 153 31 152 53 Q181 85 138 94 Q35 111 13 76Z";}
+                    Sprig {x:parent.width*0.63;y:parent.height*0.23;width:parent.width*0.32;height:parent.height*0.38;}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        fill:Theme.accent;commands:"M42 31 Q42 24 50 24 H115 Q123 24 123 31 V89 Q123 95 116 95 H50 Q42 95 42 88Z";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        fill:Theme.surface;commands:"M45 43H120V83Q120 90 113 90H51Q45 90 45 84Z";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        stroke:Theme.ink;stroke-width:2px;fill:transparent;commands:"M62 32V22Q62 16 67 16Q72 16 72 22V24M93 32V22Q93 16 98 16Q103 16 103 22V24";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        stroke:Theme.muted;stroke-width:2px;fill:transparent;commands:"M56 55H65M78 55H87M100 55H109M56 66H65M100 66H109M56 77H65M78 77H87";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        stroke:Theme.warn;stroke-width:2px;fill:transparent;commands:"M89 62C72 55 69 74 83 73Q96 71 89 62M78 66L81 69L87 63";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        fill:Theme.warn;commands:"M98 91L102 82L141 51L147 58L108 89Z";}
+                    Path {width:parent.width;height:parent.height;viewbox-width:180;viewbox-height:112;
+                        stroke:Theme.paper;stroke-width:1.5px;fill:transparent;commands:"M138 54L144 61M103 83L108 88";}
+                }
+            }
+        }
+        Text {text:"记下第一个到期日";horizontal-alignment:center;font-family:"Noto Serif SC";
+            font-size:root.small ? 19px : 23px;font-weight:700;color:Theme.ink;}
+        Text {text:"填好会员名称和到期日，循日会帮你倒数。";font-size:13px;color:Theme.muted;horizontal-alignment:center;}
+        HorizontalLayout {
+            alignment:LayoutAlignment.center;spacing:10px;padding-top:root.small ? 4px : 10px;
+            Action {width:122px;label:"添加会员";add:true;primary:true;clicked=>{root.create();}}
+            Action {width:118px;label:"从备份恢复";field:true;clicked=>{root.restore();}}
+        }
+    }
+}
+
 component NoMembers inherits Rectangle {
     in property <int> filter;
-    in property <bool> empty;
-    in property <bool> compact;
-    height:compact ? 106px : 164px;
+    in property <string> date;
+    callback reset();
+    height:130px;
     VerticalLayout {
-        alignment:LayoutAlignment.center;spacing:9px;
-        Text {text:root.empty ? "还没有会员" : root.filter==1 ? "近期没有会员到期" : "没有已到期的会员";
-            color:Theme.ink; font-size:17px; font-weight:600; horizontal-alignment:center;}
-        if root.empty: Text {text:"点「添加会员」，记下第一个到期日。"; color:Theme.muted;
-            font-size:13px;horizontal-alignment:center;}
+        alignment:LayoutAlignment.center;spacing:10px;
+        Text {text:root.date!="" ? root.date + " 没有会员到期" : root.filter==1 ? "近期没有会员到期" : "没有已到期的会员";
+            color:Theme.ink; font-size:16px; font-weight:600; horizontal-alignment:center;}
+        HorizontalLayout {alignment:LayoutAlignment.center;
+            Action {width:116px;field:true;label:"查看全部会员";clicked=>{root.reset();}}
+        }
     }
 }
 
@@ -554,6 +600,10 @@ export component Board inherits Window {
      triggered=>{root.focus-target=root.focus-source; root.focus-source=-1;}
  }
  in-out property <string> receipt;
+ private property <string> receipt-label;
+ changed receipt => { if root.receipt!="" {root.receipt-label=root.receipt;} }
+ private property <float> receipt-show:root.receipt!="" && !root.editing ? 1 : 0;
+ animate receipt-show {duration:Theme.reduce-motion ? 0ms : root.receipt!="" ? 200ms : 135ms; easing:cubic-bezier(0.22,1,0.36,1);}
  Timer {
      interval:2500ms; running:root.receipt!="";
      triggered=>{root.receipt="";}
@@ -766,7 +816,12 @@ export component Board inherits Window {
        scene:root.landscape(Theme.dark);
        reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
    }
-   if root.home:JournalFilters {
+   if root.home && root.all-rows.length==0: FirstPage {
+       vertical-stretch:1;small:root.height<470px;reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
+       create=>{root.create();}
+       restore=>{root.navigate(3);root.backup-view=true;}
+   }
+   if root.home && root.all-rows.length>0:JournalFilters {
        active:root.filter;date:root.picked-date;total:root.all-rows.length;soon:root.soon-count;expired:root.expired-count;
        choose(index)=>{root.picked-date="";root.filter=index;root.filter-changed();}
        create=>{root.create();}
@@ -881,12 +936,13 @@ export component Board inherits Window {
            Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
        }
    }
-   if root.home: ScrollView {
+   if root.home && root.all-rows.length>0: ScrollView {
      vertical-stretch:1;
      VerticalLayout {
        alignment:LayoutAlignment.start;spacing:4px;padding-top:10px; padding-right:12px;
        if root.rows.length==0 && (root.filter!=0 || root.expired-count==0 || root.picked-date!=""): NoMembers {
-           empty:root.all-rows.length==0; filter:root.filter; compact:root.height<480px;
+           date:root.picked-date; filter:root.filter;
+           reset=>{root.filter=0;root.picked-date="";root.filter-changed();}
        }
        for row[i] in root.rows: MemberTile {
            stride:root.height<490px ? clamp((root.height - 223px)/3,60px,85px) : clamp(root.height*0.134,64px,86px);item:row; featured:i==0 && !row.expired;
@@ -918,7 +974,7 @@ export component Board inherits Window {
        }
      }
    }
-   if root.home:LedgerLink {amount:root.spending-total;open=>{root.navigate(1);}}
+   if root.home && root.all-rows.length>0:LedgerLink {amount:root.spending-total;open=>{root.navigate(1);}}
    if root.settings-view && root.reminder-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
@@ -943,16 +999,16 @@ export component Board inherits Window {
                HorizontalLayout {
                    height:36px; spacing:20px;
                    Text { text:"提前提醒"; color:Theme.ink; vertical-alignment:center; }
-                   CheckBox { text:"1 天"; checked <=> root.remind-one; toggled=>{root.save-reminders();} }
-                   CheckBox { text:"3 天"; checked <=> root.remind-three; toggled=>{root.save-reminders();} }
-                   CheckBox { text:"7 天"; checked <=> root.remind-seven; toggled=>{root.save-reminders();} }
+                   PaperSwitch { text:"1 天"; checked <=> root.remind-one; toggled=>{root.save-reminders();} }
+                   PaperSwitch { text:"3 天"; checked <=> root.remind-three; toggled=>{root.save-reminders();} }
+                   PaperSwitch { text:"7 天"; checked <=> root.remind-seven; toggled=>{root.save-reminders();} }
                }
                Rectangle {height:1px; background:Theme.line;}
                HorizontalLayout {
                    height:36px; spacing:12px;
                    Text { text:"夜间免打扰"; color:Theme.ink; vertical-alignment:center; }
-                   ComboBox { width:186px; model:["22:00 至次日 08:00","23:00 至次日 09:00","关闭"];
-                       current-index <=> root.quiet-hours; selected=>{root.save-reminders();} }
+                   Tabs { width:288px;subtle:true;labels:["22:00–08:00","23:00–09:00","关闭"];
+                       active:root.quiet-hours;choose(i)=>{root.quiet-hours=i;root.save-reminders();} }
                }
                if root.reminder-status != "": Text {text:root.reminder-status; wrap:word-wrap; color:Theme.accent;}
            }
@@ -1127,10 +1183,14 @@ export component Board inherits Window {
    }
    }
    }
-   if root.receipt!="" && !root.editing:Rectangle {
-       height:32px;width:min(252px,root.width - root.rail-width - 16px);
-       x:parent.width - self.width - 12px;y:10px;border-radius:9px;background:Theme.selected;
-       Text {text:root.receipt;color:Theme.accent;horizontal-alignment:center;vertical-alignment:center;overflow:elide;}
+   if root.receipt-show>0 && !root.editing:Rectangle {
+       height:34px;width:min(max(108px,notice.preferred-width + 56px),root.width - root.rail-width - 16px);
+       opacity:root.receipt-show;
+       x:parent.width - self.width - 16px;y:14px - (1 - root.receipt-show)*8px;
+       border-radius:17px;background:Theme.selected;border-width:1px;border-color:Theme.accent.with-alpha(0.18);
+       Path {x:15px;y:10px;width:14px;height:14px;viewbox-width:16;viewbox-height:16;
+           stroke:Theme.accent;stroke-width:1.8px;fill:transparent;commands:"M2 8L6 12L14 4";}
+       notice:=Text {x:37px;text:root.receipt-label;color:Theme.accent;vertical-alignment:center;font-size:13px;}
    }
    if root.editing:Rectangle {
        background:#15281d40;
@@ -1190,8 +1250,8 @@ export component Board inherits Window {
                      height:34px; spacing:10px;
                      Text { text:"续费时长"; color:Theme.ink; vertical-alignment:center; }
                      LineEdit { placeholder-text:"正整数"; text <=> root.custom-amount; edited=>{root.message="";} }
-                     ComboBox { width:90px; model:["天","月","年"]; current-index <=> root.custom-unit;
-                         selected=>{root.message="";} }
+                     Tabs { width:186px;subtle:true;labels:["天","月","年"];active:root.custom-unit;
+                         choose(i)=>{root.custom-unit=i;root.message="";} }
                  }
                  PaymentField {
                      label:"续费实付"; note:"另记一笔，留空跳过"; amount <=> root.renew-paid;
@@ -1385,7 +1445,7 @@ export component Board inherits Window {
                          spacing: 8px;
                          Text { text: "会员周期"; vertical-alignment: center; color: Theme.ink; }
                          LineEdit { placeholder-text: "周期数"; text <=> root.period-amount; }
-                         ComboBox { width: 85px; model:["天","月","年"]; current-index <=> root.period-unit; }
+                         Tabs {width:186px;subtle:true;labels:["天","月","年"];active:root.period-unit;choose(i)=>{root.period-unit=i;}}
                      }
 
                      if root.open-date==0 || root.height>=590px: PaymentField {
