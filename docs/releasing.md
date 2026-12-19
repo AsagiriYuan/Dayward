@@ -47,6 +47,19 @@ cargo test --locked --release native_tests::native_flow -- --ignored --test-thre
 
 ## 桌面实测
 
+脚本的 `FirstWindowMs` 从调用 Start-Process 前计时。普通启动约每 10 毫秒检测看板，静默登录约每 50 毫秒检测桌面卡。该值包含进程创建与轮询延迟，不代表首帧绘制完成或可交互时间。`CPUTimeMs` 为采样期间进程累计 CPU 时间的增量，零值可能来自计时精度。
+
+复测像素转换时，使用以下命令对每组代表性尺寸分别执行 150 次新旧算法。输出为单次平均耗时，测试覆盖七种尺寸的结果一致性，性能数值不作为 CI 通过条件。
+
+```powershell
+$env:DAYWARD_BENCH_PIXELS = '1'
+try {
+    cargo test --locked --release rounded_pixels_match_reference -- --nocapture
+} finally {
+    Remove-Item Env:DAYWARD_BENCH_PIXELS
+}
+```
+
 测试使用临时存档，运行前退出其他循日实例。脚本分别检查主窗口和桌面卡是否可见。纯色和 Acrylic 三卡模式使用 60 秒预热和 300 秒采样，主窗口作一分钟对照。Acrylic 测试要求检测到独立的非激活弹窗，回退到纯色时停止。CPU 按逻辑处理器总数归一化，内存采用十进制 MB。
 
 ```powershell

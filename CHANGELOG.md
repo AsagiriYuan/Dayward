@@ -1,8 +1,13 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.10
+## 未发布 · v0.1.0-preview.11
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.9。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.10。
+
+### preview.11 桌面卡重绘
+
+- 纯色和壁纸磨砂卡片只在四角计算圆角覆盖率，复用对称位置的结果，保留每个像素原有的颜色和透明度。
+- 性能脚本记录首次检测到窗口的时间和进程 CPU 时间，按已识别的看板句柄关闭窗口，避免混淆 Acrylic 卡片与主窗口。
 
 ### preview.10 首次记账与桌面引导
 
