@@ -1,5 +1,13 @@
 # 循日 0.1.0 Windows 试用版验收记录
 
+## 预览版 9 · 桌面手帐
+
+Windows 11 x64，Release 程序 SHA-256 为 D452B886699FECF2A04330F7F871A6FE8790FCB102941B3B10E2B2B595D9F9BA。格式检查、Clippy、52 项回归和便携包校验通过。
+
+- 检查原生单卡、[浅色三卡](screenshots/deck-light.png)、[深色三卡](screenshots/deck-dark.png)、[小号紧凑卡片](screenshots/deck-compact.png)和设置预览。示例使用隔离测试数据。
+- 模拟 100%、125%、150% 缩放，标准单卡客户区分别为 258 × 116、323 × 145、387 × 174 像素。核对无边框窗口、透明边缘、拖动和锁定位置。
+- 本轮未实测物理多屏、Wallpaper Engine 或全屏游戏。
+
 ## 预览版 8 · 日夜插画与改期反馈
 
 Windows 11 x64，Release 可执行文件 SHA-256 为 `9FF96D0BD24C6B0EADA509757C00F9378E13F9EDAE662BED4CDE50D103822FC7`。格式、Clippy、52 项回归、独立首次使用测试及动效测试通过。便携包与本地替换后的程序已核对一致。

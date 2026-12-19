@@ -1,8 +1,13 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.8
+## 未发布 · v0.1.0-preview.9
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.7。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.8。
+
+### preview.9 桌面手帐
+
+- 常规桌面卡与设置预览共用看板的日夜插画。多张卡片只在首行展示纸船，紧凑模式收起插画并简化倒计时文字。
+- 未开通的会员显示开通日期，取消提前出现的临期底色。保留原有尺寸、位置与透明度设置。
 
 ### preview.8 日夜纸船与改期动效
 
