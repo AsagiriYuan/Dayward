@@ -152,19 +152,12 @@ fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: us
     }
     if next == MATERIALS.len() * PER_MATERIAL {
         if live {
-            // Inject only the monitor bounds, then let the real timer suspend
-            // and reconnect the real wallpaper stream, without a settings change.
-            live_wallpaper::TEST_COVER_MONITOR.set(true);
-            slint::Timer::single_shot(Duration::from_millis(350), move || {
-                live_wallpaper::TEST_COVER_MONITOR.set(false);
-                if card.get_live_frost_active()
-                    || card.get_live_frost_image().size().width > 0
-                    || live_wallpaper::TEST_INTERVAL.get() != Duration::from_millis(500)
-                {
-                    return abort_probe("Wallpaper failed to pause or release its frame".into());
-                }
-                verify_reconnect(ui, card, tray, 0);
-            });
+            let cycles = if std::env::var_os("DAYWARD_RUN_WALLPAPER_STRESS_TEST").is_some() {
+                20
+            } else {
+                1
+            };
+            suspend_capture(ui, card, tray, cycles);
         } else {
             tray.invoke(tray::Action::Exit);
         }
@@ -175,7 +168,43 @@ fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: us
     }
 }
 
-fn verify_reconnect(ui: Board, card: Card, tray: Rc<tray::Tray>, attempt: u8) {
+fn suspend_capture(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8) {
+    if live_wallpaper::running_workers() != 1 {
+        return abort_probe("Expected one live capture worker before fullscreen".into());
+    }
+    // Inject only monitor bounds. Let the real timer, capture thread and
+    // wallpaper stream handle suspension and reconnection.
+    live_wallpaper::TEST_COVER_MONITOR.set(true);
+    wait_for_shutdown(ui, card, tray, remaining, 0);
+}
+
+fn wait_for_shutdown(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8, attempt: u8) {
+    let disabled = remaining == 0;
+    let cleared = !card.get_live_frost_active() && card.get_live_frost_image().size().width == 0;
+    let paused = disabled || live_wallpaper::TEST_INTERVAL.get() == Duration::from_millis(500);
+    if cleared && paused && live_wallpaper::running_workers() == 0 {
+        if disabled {
+            eprintln!("Wallpaper disabled: frame cleared, capture worker exited");
+            tray.invoke(tray::Action::Exit);
+        } else {
+            live_wallpaper::TEST_COVER_MONITOR.set(false);
+            verify_reconnect(ui, card, tray, remaining, 0);
+        }
+        return;
+    }
+    if attempt >= 40 {
+        live_wallpaper::TEST_COVER_MONITOR.set(false);
+        return abort_probe(format!(
+            "Wallpaper shutdown timeout: cleared={cleared}, paused={paused}, workers={}",
+            live_wallpaper::running_workers()
+        ));
+    }
+    slint::Timer::single_shot(Duration::from_millis(100), move || {
+        wait_for_shutdown(ui, card, tray, remaining, attempt + 1)
+    });
+}
+
+fn verify_reconnect(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8, attempt: u8) {
     if let Err(error) = check_cover(&ui, &card, COVER.get(), 2) {
         return abort_probe(error);
     }
@@ -184,7 +213,7 @@ fn verify_reconnect(ui: Board, card: Card, tray: Rc<tray::Tray>, attempt: u8) {
             return abort_probe("Wallpaper did not resume".into());
         }
         slint::Timer::single_shot(Duration::from_millis(100), move || {
-            verify_reconnect(ui, card, tray, attempt + 1)
+            verify_reconnect(ui, card, tray, remaining, attempt + 1)
         });
         return;
     }
@@ -193,13 +222,20 @@ fn verify_reconnect(ui: Board, card: Card, tray: Rc<tray::Tray>, attempt: u8) {
     {
         return abort_probe("Capture resumed without a live frame at normal cadence".into());
     }
+    eprintln!(
+        "Wallpaper resumed in about {} ms, {} cycles left",
+        attempt as u32 * 100,
+        remaining - 1
+    );
+    if remaining > 1 {
+        return suspend_capture(ui, card, tray, remaining - 1);
+    }
     ui.set_live_wallpaper(false);
     ui.invoke_appearance_changed();
     if card.get_live_frost_active() || card.get_live_frost_image().size().width > 0 {
         return abort_probe("Disabled wallpaper still retains a captured frame".into());
     }
-    eprintln!("Real wallpaper resumed after simulated fullscreen and released on disable");
-    tray.invoke(tray::Action::Exit);
+    wait_for_shutdown(ui, card, tray, 0, 0);
 }
 
 fn check_cover(ui: &Board, card: &Card, cover: HWND, material: i32) -> Result<(), String> {

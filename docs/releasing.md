@@ -33,6 +33,7 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 | 首次使用 | `DAYWARD_RUN_FIRST_PAGE` | 独立空存档下点击恢复与添加入口，切换周期单位，保存并清除日期筛选。可将 `DAYWARD_FORM_PREVIEW_DIR` 指向已存在的目录保存截图 |
 | 外部窗口遮挡 | `DAYWARD_RUN_PASSIVE_TEST` | 静默启动，将测试卡放在已有前台应用窗口下方。三种材质各检查 18 次，要求卡片中心和四角一直由同一窗口覆盖，循日保持后台 |
 | 实时磨砂暂停与恢复 | `DAYWARD_RUN_PASSIVE_TEST`、`DAYWARD_RUN_WALLPAPER_ENGINE_TEST` | 在普通前台窗口下运行，要求 Wallpaper Engine 有真实画面。模拟该窗口覆盖整块屏幕，检查停止取帧、释放图像、恢复取帧和手动停用 |
+| 壁纸反复暂停 | `DAYWARD_RUN_PASSIVE_TEST`、`DAYWARD_RUN_WALLPAPER_ENGINE_TEST`、`DAYWARD_RUN_WALLPAPER_STRESS_TEST` | 在外部窗口遮挡测试后反复模拟全屏边界 20 次。每轮等待画面清空、采集线程退出、空闲检测周期生效，再恢复正常检测并等待真实画面。最后关闭实时壁纸并检查采集线程退出 |
 | 无边框全屏 | `DAYWARD_RUN_OCCLUSION_TEST` | 三种卡片材质各采样 18 次，核对前台窗口、卡片位置命中和置顶状态。期间模拟任务栏重建 |
 | 实时壁纸 | `DAYWARD_RUN_WALLPAPER_ENGINE_TEST`、`DAYWARD_RUN_WALLPAPER_DRAG_TEST` | 需 Wallpaper Engine 正在渲染有变化的壁纸。检查移动和缩放时的取景范围及窗口右侧 7 个像素 |
 | 显示桌面 | `DAYWARD_RUN_ACRYLIC_TEST`、`DAYWARD_RUN_DECK_ACRYLIC_TEST`、`DAYWARD_RUN_SHOW_DESKTOP_TEST` | 临时切换显示桌面并还原，检查卡片命中与主窗口、卡片材质 |
@@ -48,6 +49,14 @@ cargo test --locked --release native_tests::native_flow -- --ignored --test-thre
 ## 桌面实测
 
 脚本的 `FirstWindowMs` 从调用 Start-Process 前计时。普通启动约每 10 毫秒检测看板，静默登录约每 50 毫秒检测桌面卡。该值包含进程创建与轮询延迟，不代表首帧绘制完成或可交互时间。`CPUTimeMs` 为采样期间进程累计 CPU 时间的增量，零值可能来自计时精度。
+
+`Samples` 按约 5 秒间隔保存相对时间、专用字节、进程句柄数、GDI 对象数、USER 对象数和累计 CPU 时间。平均专用内存按每个样本到下一样本的时长加权。最后一个采样点也核对窗口状态。启动和采样期间如果未检测到指定材质，脚本会报错。查看首尾与波动范围时，可在运行下方桌面实测命令后使用以下命令。
+
+```powershell
+$run = Get-Content -Raw target/desktop.json | ConvertFrom-Json
+$run.Samples | Select-Object -First 1 -Last 1
+$run.Samples | Measure-Object -Property PrivateBytes,Handles,GdiObjects,UserObjects -Minimum -Maximum
+```
 
 复测像素转换时，使用以下命令对每组代表性尺寸分别执行 150 次新旧算法。输出为单次平均耗时，测试覆盖七种尺寸的结果一致性，性能数值不作为 CI 通过条件。
 

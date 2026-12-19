@@ -31,6 +31,7 @@ namespace DaywardBenchmark {
         [DllImport("user32")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32")] private static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+        [DllImport("user32", SetLastError=true)] public static extern uint GetGuiResources(IntPtr process, uint flags);
         public static bool CloseBoard(IntPtr hwnd, int pid) {
             GetWindowThreadProcessId(hwnd, out uint owner);
             return owner == (uint)pid && PostMessageW(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
@@ -157,26 +158,43 @@ try {
     $app.Refresh()
     $cpuStart = $app.TotalProcessorTime.TotalSeconds
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $samples = [System.Collections.Generic.List[long]]::new()
-    do {
+    $samples = [System.Collections.Generic.List[object]]::new()
+    while ($true) {
         $app.Refresh()
         if ($app.HasExited -or [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -ne [bool]$BoardOnly -or
             ($QuietLogin -and -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) -or
             [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) -eq [bool]$BoardOnly) {
             throw "Unexpected window state during $scenario measurement."
         }
-        $samples.Add($app.PrivateMemorySize64)
+        $gdi = [DaywardBenchmark.Windows]::GetGuiResources($app.Handle, 0)
+        $user = [DaywardBenchmark.Windows]::GetGuiResources($app.Handle, 1)
+        if ($gdi -eq 0 -or $user -eq 0) { throw "Cannot read GUI resources for $scenario." }
+        $samples.Add([pscustomobject]@{
+            Seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 3)
+            PrivateBytes = $app.PrivateMemorySize64
+            Handles = $app.HandleCount
+            GdiObjects = $gdi
+            UserObjects = $user
+            CPUTimeMs = [Math]::Round(1000 * ($app.TotalProcessorTime.TotalSeconds - $cpuStart), 3)
+        })
         $remaining = $SampleSeconds - $clock.Elapsed.TotalSeconds
-        if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int](1000 * [Math]::Min(5, $remaining))) }
-    } while ($clock.Elapsed.TotalSeconds -lt $SampleSeconds)
-    $app.Refresh()
-    $samples.Add($app.PrivateMemorySize64)
+        if ($remaining -le 0) { break }
+        Start-Sleep -Milliseconds ([Math]::Ceiling(1000 * [Math]::Min(5.0, $remaining)))
+    }
     $elapsed = $clock.Elapsed.TotalSeconds
     $cpuSeconds = $app.TotalProcessorTime.TotalSeconds - $cpuStart
     $cpuPercent = 100 * $cpuSeconds / $elapsed / [Environment]::ProcessorCount
     $os = Get-CimInstance Win32_OperatingSystem
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    $memory = $samples | Measure-Object -Average -Maximum
+    # Weight each observation by the time until the next sample. A partial
+    # final interval must not influence the result as much as a full one.
+    $byteSeconds = 0.0
+    for ($i = 1; $i -lt $samples.Count; $i++) {
+        $prior = $samples[$i - 1]
+        $byteSeconds += $prior.PrivateBytes * ($samples[$i].Seconds - $prior.Seconds)
+    }
+    $averageBytes = $byteSeconds / ($samples[-1].Seconds - $samples[0].Seconds)
+    $memory = $samples | Measure-Object -Property PrivateBytes -Maximum
     $result = [ordered]@{
         Time = [DateTimeOffset]::Now.ToString('o')
         Build = (Get-FileHash -LiteralPath $exe).Hash
@@ -191,9 +209,10 @@ try {
         Cards = if ($BoardOnly) { 0 } else { 3 }
         WarmupSeconds = $WarmupSeconds
         SampleSeconds = [Math]::Round($elapsed, 2)
-        PrivateMemoryAverageMB = [Math]::Round($memory.Average / 1e6, 2)
+        PrivateMemoryAverageMB = [Math]::Round($averageBytes / 1e6, 2)
         PrivateMemoryPeakMB = [Math]::Round($memory.Maximum / 1e6, 2)
         CPUPercentOfMachine = [Math]::Round($cpuPercent, 4)
+        Samples = $samples
         MemoryTargetPassed = if (-not $BoardOnly) { $memory.Maximum -le 20000000 }
         CPUTargetPassed = if (-not $BoardOnly) { $cpuPercent -le 0.1 }
     }

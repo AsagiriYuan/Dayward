@@ -337,7 +337,7 @@ impl Stream {
         let (output, frames) = mpsc::sync_channel(1);
         let regions = CaptureRegions::new(std::sync::Mutex::new(crops));
         let capture_regions = regions.clone();
-        std::thread::Builder::new()
+        let _worker = std::thread::Builder::new()
             .name("dayward-live-wallpaper".into())
             .spawn(move || {
                 if stopped.try_recv() == Err(TryRecvError::Disconnected) {
@@ -376,6 +376,8 @@ impl Stream {
                 }
                 let _ = capture.stop();
             })?;
+        #[cfg(test)]
+        TEST_WORKERS.with_borrow_mut(|workers| workers.push(_worker));
         Ok(Self {
             _stop: stop,
             regions,
@@ -494,8 +496,18 @@ impl MoveHook {
 #[cfg(test)]
 thread_local! {
     static MOVING_WINDOW: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static TEST_WORKERS: RefCell<Vec<std::thread::JoinHandle<()>>> = const { RefCell::new(Vec::new()) };
     pub(crate) static TEST_COVER_MONITOR: Cell<bool> = const { Cell::new(false) };
     pub(crate) static TEST_INTERVAL: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
+
+// Only tests retain handles. Never block the UI thread waiting for capture shutdown.
+#[cfg(test)]
+pub(crate) fn running_workers() -> usize {
+    TEST_WORKERS.with_borrow_mut(|workers| {
+        workers.retain(|worker| !worker.is_finished());
+        workers.len()
+    })
 }
 
 unsafe extern "system" fn move_proc(
