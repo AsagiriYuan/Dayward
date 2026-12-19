@@ -1,6 +1,6 @@
 [package]
 name = "dayward"
-version = "0.1.0-preview.4"
+version = "0.1.0-preview.5"
 description = "循日 Dayward · Windows 本地会员到期看板与桌面卡片"
 license = "GPL-3.0-only"
 repository = "https://github.com/AsagiriYuan/Dayward"

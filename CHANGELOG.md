@@ -1,8 +1,15 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.4
+## 未发布 · v0.1.0-preview.5
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 和 preview.3。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.4。
+
+### preview.5 稳定性修复
+
+- Windows 未广播任务栏重建消息时，循日会在同步提醒、唤醒和关闭主窗口时检查托盘图标，发现丢失后尝试重新注册。
+- 只启用提醒且托盘注册失败时，保留主窗口并提示重试，避免关闭窗口后提醒意外停止。
+- 主存档、自动备份和手动导入统一限制为 64 MiB。恢复确认期间若原件或备份有变化，本次恢复会取消。存档格式与 preview.4 一致。
+- 增加托盘丢失、磁盘写满模拟、无边框全屏窗口遮挡与焦点测试。修正动态壁纸缩放采样位置，并在实际执行 Win+D 测试的重启阶段核验结果。
 
 ### preview.4 新增
 

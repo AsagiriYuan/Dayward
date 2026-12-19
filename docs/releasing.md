@@ -24,6 +24,22 @@ $env:DAYWARD_FORM_PREVIEW_DIR = Join-Path $PWD 'target/screenshots'
 cargo test --locked --release -- --include-ignored --test-threads=1
 ```
 
+### 原生专项
+
+在空闲的交互桌面上单独运行。每次新开 PowerShell 7 会话，先设置 `$env:DAYWARD_RUN_GUI_TEST = '1'`，再按表格设置对应的环境变量为 `'1'`，最后运行下方命令。各场景共享同一段启动流程，分开执行以免前一个分支提前返回。
+
+| 场景 | 额外环境变量 | 验收方法 |
+| --- | --- | --- |
+| 无边框全屏 | `DAYWARD_RUN_OCCLUSION_TEST` | 三种卡片材质各采样 18 次，核对前台窗口、卡片位置命中和置顶状态。期间模拟任务栏重建 |
+| 实时壁纸 | `DAYWARD_RUN_WALLPAPER_ENGINE_TEST`、`DAYWARD_RUN_WALLPAPER_DRAG_TEST` | 需 Wallpaper Engine 正在渲染有变化的壁纸。检查移动和缩放时的取景范围及窗口右侧 7 个像素 |
+| 显示桌面 | `DAYWARD_RUN_ACRYLIC_TEST`、`DAYWARD_RUN_DECK_ACRYLIC_TEST`、`DAYWARD_RUN_SHOW_DESKTOP_TEST` | 临时切换显示桌面并还原，检查卡片命中与主窗口、卡片材质 |
+
+```powershell
+cargo test --locked --release native_tests::native_flow -- --ignored --test-threads=1 --nocapture
+```
+
+单独复核托盘时，在设置 `DAYWARD_RUN_GUI_TEST` 的会话中执行 `cargo test --locked --release tray::tests::native_icon_lifecycle -- --ignored --test-threads=1 --nocapture`。测试只操作临时创建的图标。
+
 ## 桌面实测
 
 测试使用临时存档，运行前退出其他循日实例。脚本分别检查主窗口和桌面卡是否可见。纯色和 Acrylic 三卡模式使用 60 秒预热和 300 秒采样，主窗口作一分钟对照。Acrylic 测试要求检测到独立的非激活弹窗，回退到纯色时停止。CPU 按逻辑处理器总数归一化，内存采用十进制 MB。
@@ -32,6 +48,13 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 ./scripts/Measure-Desktop.ps1 -OutputPath target/desktop.json
 ./scripts/Measure-Desktop.ps1 -Acrylic -OutputPath target/glass.json
 ./scripts/Measure-Desktop.ps1 -BoardOnly -WarmupSeconds 10 -SampleSeconds 60 -OutputPath target/board.json
+```
+
+使用 `-QuietLogin` 可通过 `--login --quiet` 直接启动三张卡，不打开看板，也不登记启动项。启动时每隔约 50 毫秒检查一次，共 60 次。若循日取得前台焦点，或出现可激活、置顶的可见顶层窗口，脚本报告失败。预热后随内存采样复查。该检查不能排除采样间隙发生的短暂切换。
+
+```powershell
+./scripts/Measure-Desktop.ps1 -QuietLogin -WarmupSeconds 10 -SampleSeconds 60
+./scripts/Measure-Desktop.ps1 -QuietLogin -Acrylic -WarmupSeconds 10 -SampleSeconds 60
 ```
 
 ## 发布步骤
