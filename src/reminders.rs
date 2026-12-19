@@ -225,7 +225,10 @@ pub fn bind(ui: &Board, data: &Rc<RefCell<Store>>, tray: Option<Rc<tray::Tray>>)
             return;
         }
         ui.set_message("".into());
-        ui.invoke_sync_tray();
+        // check() also registers the icon when reminders are enabled.
+        if !ui.get_reminders_enabled() {
+            ui.invoke_sync_tray();
+        }
         ui.invoke_check_reminders();
     });
     let weak = ui.as_weak();

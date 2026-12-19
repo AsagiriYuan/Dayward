@@ -68,6 +68,8 @@ struct State {
 pub struct Tray {
     hwnd: HWND,
     state: Box<State>,
+    #[cfg(test)]
+    pub fail_next_registration: Cell<bool>,
 }
 
 impl Tray {
@@ -110,14 +112,29 @@ impl Tray {
             }
             return Err(error);
         }
-        Ok(Self { hwnd, state })
+        Ok(Self {
+            hwnd,
+            state,
+            #[cfg(test)]
+            fail_next_registration: Cell::new(false),
+        })
     }
 
-    pub fn set_visible(&self, visible: bool) -> bool {
-        if !self.state.refresh_icon.replace(false) && self.state.visible.get() == visible {
+    fn set_visible(&self, visible: bool) -> bool {
+        // Explorer can lose just this icon without broadcasting TaskbarCreated.
+        // Probe on demand only. A missing rectangle can also be transient, so
+        // let the shell confirm registration with ADD/MODIFY before giving up.
+        if !self.state.refresh_icon.replace(false)
+            && self.state.visible.get() == visible
+            && (!visible || self.is_visible())
+        {
             return true;
         }
         self.state.visible.set(false);
+        #[cfg(test)]
+        if visible && self.fail_next_registration.replace(false) {
+            return false;
+        }
         let mut icon = icon_data(self.hwnd);
         unsafe {
             if visible {
@@ -167,7 +184,6 @@ impl Tray {
         unsafe { Shell_NotifyIconW(NIM_MODIFY, &icon) != 0 }
     }
 
-    #[cfg(test)]
     pub fn is_visible(&self) -> bool {
         let id = NOTIFYICONIDENTIFIER {
             cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
@@ -177,6 +193,14 @@ impl Tray {
         };
         let mut bounds = RECT::default();
         unsafe { Shell_NotifyIconGetRect(&id, &mut bounds) >= 0 }
+    }
+
+    #[cfg(test)]
+    pub fn remove_icon_for_test(&self) {
+        assert_ne!(
+            unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(self.hwnd)) },
+            0
+        );
     }
 
     #[cfg(test)]
@@ -377,5 +401,50 @@ fn show_menu(hwnd: HWND, x: i32, y: i32, desktop: bool) {
         } else {
             Shell_NotifyIconW(NIM_SETFOCUS, &icon_data(hwnd));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn wait_for_icon(tray: &Tray, expected: bool) -> bool {
+        let start = Instant::now();
+        while tray.is_visible() != expected {
+            if start.elapsed() > Duration::from_millis(750) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    #[test]
+    #[ignore = "requires an interactive Windows taskbar"]
+    fn native_icon_lifecycle() {
+        assert_eq!(std::env::var("DAYWARD_RUN_GUI_TEST").as_deref(), Ok("1"));
+        let tray = Tray::new(|_| {}).unwrap();
+        let mut late = 0;
+        for _ in 0..40 {
+            assert!(tray.sync(false, true));
+            late += usize::from(!tray.is_visible());
+            assert!(wait_for_icon(&tray, true), "icon never appeared");
+            assert!(tray.sync(false, false));
+            assert!(wait_for_icon(&tray, false), "icon never disappeared");
+        }
+        eprintln!("Delayed taskbar bounds after successful registration: {late}/40");
+        assert!(tray.sync(true, false));
+        assert!(wait_for_icon(&tray, true));
+        // Drop just our own icon, without sending TaskbarCreated.
+        tray.remove_icon_for_test();
+        assert!(wait_for_icon(&tray, false));
+        assert!(tray.sync(true, false));
+        assert!(
+            wait_for_icon(&tray, true),
+            "stale cache after silent icon loss"
+        );
+        assert!(tray.sync(false, false));
+        assert!(wait_for_icon(&tray, false));
     }
 }

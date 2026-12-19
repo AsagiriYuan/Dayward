@@ -622,6 +622,13 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 sort(&mut state);
                 refresh(&ui, &card, &state);
             }
+            // Reminder checks sync their own tray. Also repair desktop-only
+            // and quiet sessions after resume, even without a shell broadcast.
+            if !ui.get_reminders_enabled()
+                && (ui.get_desktop_visible() || !ui.window().is_visible())
+            {
+                ui.invoke_sync_tray();
+            }
             ui.invoke_check_reminders();
         })
     };
@@ -694,14 +701,19 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
     .map(Rc::new);
     let tray_sync = tray.clone();
     let weak = ui.as_weak();
+    const TRAY_UNAVAILABLE: &str = "系统托盘不可用，请稍后重试，或关闭到期提醒后退出。";
     ui.on_sync_tray(move || {
         let ui = weak.unwrap();
-        tray_sync.as_ref().is_some_and(|tray| {
+        let synced = tray_sync.as_ref().is_some_and(|tray| {
             tray.sync(
                 ui.get_desktop_visible(),
                 ui.get_reminders_enabled() || !ui.window().is_visible(),
             )
-        })
+        });
+        if synced && ui.get_message() == TRAY_UNAVAILABLE {
+            ui.set_message("".into());
+        }
+        synced
     });
     reminders::bind(&ui, &data, tray.clone());
     #[cfg(test)]
@@ -714,11 +726,15 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
     );
     let weak = ui.as_weak();
     ui.window().on_close_requested(move || {
-        if let Some(ui) = weak.upgrade()
-            && !ui.get_desktop_visible()
-            && !(ui.get_reminders_enabled() && ui.invoke_sync_tray())
-        {
-            let _ = slint::quit_event_loop();
+        if let Some(ui) = weak.upgrade() {
+            if !ui.get_desktop_visible() && !ui.get_reminders_enabled() {
+                let _ = slint::quit_event_loop();
+            } else if !ui.invoke_sync_tray() && !ui.get_desktop_visible() {
+                // Do not silently exit and stop reminders, or leave a process
+                // with no visible way back to the board.
+                ui.set_message(TRAY_UNAVAILABLE.into());
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
         }
         let weak = weak.clone();
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
