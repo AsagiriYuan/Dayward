@@ -17,7 +17,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**版本说明**　预览版 5 沿用预览版 4 的水彩手帐界面，新增托盘图标恢复和存档保护。下方截图取自预览版 4。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
+**版本说明**　预览版 6 沿用预览版 4 的水彩手帐界面，改进托盘图标恢复、存档保护与实时磨砂暂停后的资源释放。下方截图取自预览版 4。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
 
 要试用仓库里的开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
 

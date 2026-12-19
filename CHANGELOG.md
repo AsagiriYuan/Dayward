@@ -1,8 +1,14 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.5
+## 未发布 · v0.1.0-preview.6
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.4。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.5。
+
+### preview.6 实时磨砂
+
+- 关闭实时跟随、暂停取帧或断开画面来源时，清除主窗口和桌面卡不再使用的实时图像。恢复取帧后等待新画面。
+- 没有活动取帧会话时，将恢复检查从每秒 8 次降低到每秒 2 次。正常更新仍为最高 8 帧/秒。
+- 增加静默启动专项测试，在已有应用窗口下切换三种桌面卡材质，检查遮挡、焦点、托盘恢复和 Wallpaper Engine 重新连接。
 
 ### preview.5 稳定性修复
 
