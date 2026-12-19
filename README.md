@@ -17,7 +17,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**版本说明**　预览版 7 优化首次使用、周期录入和提醒设置。[查看空手帐](docs/screenshots/first-page.png) · [查看按周期添加](docs/screenshots/first-period.png)。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含水彩手帐和消费账本。
+**版本说明**　预览版 8 换上日夜纸船插画。修改到期日后，倒计时和进度条随同一条会员记录更新。[查看空手帐](docs/screenshots/first-page.png) · [查看按周期添加](docs/screenshots/first-period.png)。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含订阅手帐和消费账本。
 
 要试用仓库里的开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
 

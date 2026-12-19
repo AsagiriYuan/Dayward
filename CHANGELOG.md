@@ -1,8 +1,13 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.7
+## 未发布 · v0.1.0-preview.8
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.6。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.7。
+
+### preview.8 日夜纸船与改期动效
+
+- 看板和消费账本共用纸船插画，浅色显示晴湖与飞鸟，深色显示月牙与星光。窄窗口下插画随标题区缩小。
+- 修改到期日后，即使排序变化，倒计时也从这位会员原来的天数滚动到新天数。开启减少动效时直接显示结果。
 
 ### preview.7 手帐与录入
 

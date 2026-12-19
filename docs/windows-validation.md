@@ -1,5 +1,13 @@
 # 循日 0.1.0 Windows 试用版验收记录
 
+## 预览版 8 · 日夜插画与改期反馈
+
+Windows 11 x64，Release 可执行文件 SHA-256 为 `9FF96D0BD24C6B0EADA509757C00F9378E13F9EDAE662BED4CDE50D103822FC7`。格式、Clippy、52 项回归、独立首次使用测试及动效测试通过。便携包与本地替换后的程序已核对一致。
+
+- 检查[浅色看板](screenshots/board.png)、[深色窄窗口](screenshots/compact-dark.png)、[空手帐](screenshots/first-page-dark.png)和[消费账本](screenshots/ledger.png)的页眉及倒计时排版。
+- 原生测试录制 494 帧，分辨率 780 × 570。改期后验证原首行会员移至第二行，倒计时由 9 天更新为 45 天，过渡结束后再测试减少动效模式。录制用于检查画面和顺序，不能据此推断实际帧率。
+- 本轮未复测全屏游戏、多显示器和 Wallpaper Engine 实机环境。
+
 ## 预览版 7 · 首次使用和录入
 
 Windows 11 x64，Release 可执行文件 SHA-256 为 `B4AB6F9D5F6360522F10BC1934A5675A44D8DD993FB0B1DA5D9896927C623072`。格式、Clippy、52 项完整回归和独立首次使用场景通过。便携包已核对程序、试用说明、许可声明和 SHA-256。
