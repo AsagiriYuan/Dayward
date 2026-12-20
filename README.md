@@ -8,7 +8,7 @@
 
 Windows 11 x64 · 本地存储 · 无需登录
 
-[下载 Windows 预发布版](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
+[下载 Windows 候选版 RC 1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-rc.1)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
 
 [![Windows](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml/badge.svg?branch=main)](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-21644e)](LICENSE)
@@ -17,7 +17,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**当前候选版为 v0.1.0-rc.1。** 下方截图和使用说明对应候选版。上方下载链接指向已公开的 Preview 1，尚未包含订阅手帐和消费账本。可[从源码构建](#从源码构建)本地版本，或在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 选择对应提交的成功构建，登录 GitHub 后下载 `Dayward-windows-x64`。
+**v0.1.0-rc.1 是正式版发布前的候选版本。** 在 [GitHub Releases](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-rc.1) 下载 `Dayward-v0.1.0-rc.1-windows-x64.zip` 和同名的 `.sha256` 文件，或[从源码构建](#从源码构建)。
 
 升级前请先[导出备份](#数据与升级)。右键候选版的 `dayward.exe`，选择「属性 → 详细信息」即可查看完整产品版本。
 
