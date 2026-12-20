@@ -424,6 +424,61 @@ mod tests {
     use super::*;
 
     #[test]
+    fn upgrade_preview_profiles_preserves_previous_bytes_and_receipts() {
+        for (original, count) in [
+            (
+                include_bytes!("../tests/fixtures/preview-1.json").as_slice(),
+                0,
+            ),
+            (
+                include_bytes!("../tests/fixtures/format-2.json").as_slice(),
+                3,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("members.json");
+            fs::write(&path, original).unwrap();
+            let Startup::Ready(mut store) = startup_at(path.clone()).unwrap() else {
+                panic!()
+            };
+            assert_eq!(fs::read(&path).unwrap(), original);
+            let member = &mut store.members[0];
+            assert_eq!(member.payments.count(), count);
+            if count == 0 {
+                member.payments.update("19.90", None).unwrap();
+            } else {
+                assert_eq!(member.payments.current(), "9.90");
+            }
+            store.protect_payments();
+            save_at(&path, &store).unwrap();
+            let Startup::Ready(saved) = startup_at(path.clone()).unwrap() else {
+                panic!()
+            };
+            assert_eq!(saved.version, PAYMENT_VERSION);
+            assert!(saved.members[0].uid.is_some());
+            assert_eq!(saved.members[0].payments, store.members[0].payments);
+            let mut value = serde_json::to_value(&saved).unwrap();
+            if count == 0 {
+                assert_eq!(saved.members[0].payments.current(), "19.90");
+                value["version"] = 1.into();
+                let first = value["members"][0].as_object_mut().unwrap();
+                first.remove("payments");
+                first.remove("uid");
+                assert_eq!(
+                    value,
+                    serde_json::from_slice::<serde_json::Value>(original).unwrap()
+                );
+            } else {
+                let prior = &value["members"][0]["payments"]["prior"];
+                assert_eq!(prior[0][1], 990);
+                assert_eq!(prior[1][1], 1290);
+            }
+            save_at(&path, &saved).unwrap();
+            assert_eq!(fs::read(path.with_extension("bak")).unwrap(), original);
+        }
+    }
+
+    #[test]
     fn oversized_store_or_backup_is_not_read_or_overwritten() {
         let dir = tempfile::tempdir().unwrap();
         let main = dir.path().join("members.json");

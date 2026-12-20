@@ -1,0 +1,6 @@
+{
+  "version": 2,
+  "members": [
+    {"id": 15, "name": "月度订阅", "start": "2026-12-01", "end": "2027-01-01", "pinned": false, "payments": {"current_fen": 990, "prior_fen": [990, 1290]}}
+  ]
+}

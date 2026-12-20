@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "members": [
+    {"id": 7, "name": "月末季卡", "icon": "bilibili", "start": "2024-11-30", "end": "2025-02-28", "period": {"amount": 3, "unit": "month"}, "pinned": true, "reminded_days": [7, 3]},
+    {"id": 12, "name": "私人阅读计划", "start": null, "end": "2030-06-17", "pinned": false}
+  ],
+  "appearance": 2,
+  "desktop_enabled": false,
+  "desktop_position": {"x": -180, "y": 42, "right": false, "bottom": true},
+  "desktop_locked": true,
+  "card_style": {"size": 2, "compact": true, "transparency": 14},
+  "reminders": {"enabled": false, "days": [true, false, true], "quiet": 1},
+  "dynamic_colors": true,
+  "frosted_desktop": false,
+  "prefer_acrylic_desktop": false,
+  "live_wallpaper": false,
+  "frosted_board": false,
+  "prefer_acrylic_board": false,
+  "wallpaper_source": ""
+}
