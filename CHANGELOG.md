@@ -1,8 +1,14 @@
 # 更新记录
 
-## 未发布 · v0.1.0-preview.11
+## 未发布 · v0.1.0-rc.1
 
-本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.10。
+本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.11。
+
+### rc.1 升级与交付
+
+- 右键 dayward.exe，打开「属性 → 详细信息」即可核对完整版本。打包时校验程序、Cargo 版本和预发布标记。
+- 新增格式 1 和 2 的升级回归，以及从 ZIP 解压后用空目录和旧存档启动的检查。
+- 从 Preview 1 升级前先导出备份。存档保存消费记录后会变成格式 3，Preview 1 无法再打开它。便携包仍使用当前 Windows 用户的本地存档。
 
 ### preview.11 桌面卡重绘
 

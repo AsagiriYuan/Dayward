@@ -17,13 +17,15 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**版本说明**　预览版 11 优化桌面卡重绘，详见[性能实测](docs/windows-validation.md)。[首次记账引导](docs/screenshots/empty-ledger.png) · [深色设置](docs/screenshots/settings-dark.png)。桌面卡支持[浅色](docs/screenshots/deck-light.png)、[深色](docs/screenshots/deck-dark.png)和[紧凑布局](docs/screenshots/deck-compact.png)。[查看空手帐](docs/screenshots/first-page.png) · [查看按周期添加](docs/screenshots/first-period.png)。公开下载为[预览版 1](https://github.com/AsagiriYuan/Dayward/tree/v0.1.0-preview.1)，尚未包含订阅手帐和消费账本。
+**当前候选版为 v0.1.0-rc.1。** 下方截图和使用说明对应候选版。上方下载链接指向已公开的 Preview 1，尚未包含订阅手帐和消费账本。可[从源码构建](#从源码构建)本地版本，或在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 选择对应提交的成功构建，登录 GitHub 后下载 `Dayward-windows-x64`。
 
-要试用仓库里的开发版，可在 [Windows 构建记录](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml?query=branch%3Amain) 中选择成功的 `main` 构建，登录 GitHub 后下载 `Dayward-windows-x64`，或[从源码构建](#从源码构建)。升级前请先[导出备份](#数据与升级)。
+升级前请先[导出备份](#数据与升级)。右键候选版的 `dayward.exe`，选择「属性 → 详细信息」即可查看完整产品版本。
+
+[空手帐](docs/screenshots/first-page.png) · [周期录入](docs/screenshots/first-period.png) · [首次记账](docs/screenshots/empty-ledger.png) · [深色设置](docs/screenshots/settings-dark.png) · [桌面卡浅色](docs/screenshots/deck-light.png) / [深色](docs/screenshots/deck-dark.png) / [紧凑](docs/screenshots/deck-compact.png)
 
 ## 记下一个日期就能开始
 
-1. 在 [Releases](https://github.com/AsagiriYuan/Dayward/releases) 下载文件名以 `windows-x64.zip` 结尾的压缩包，完整解压到固定目录，双击 `dayward.exe`。
+1. 找到候选版中以 `windows-x64.zip` 结尾的压缩包，完整解压到固定目录，双击 `dayward.exe`。
 2. 点「添加会员」，选平台或直接输入名称。只填到期日即可看倒计时，补上开通日还能看周期剩余比例。
 3. 需要常看时，到「桌面组件」勾选最多三项，再点「显示桌面卡」。关闭主窗口后，轻点桌面卡可回到看板。
 
@@ -48,13 +50,13 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 ## 数据与升级
 
-循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。可读取格式 1 和 2。带有消费记录的存档会升级到格式 3，旧程序无法打开。
+循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。支持读取格式 1、2 和 3。带有消费记录的存档会升级到格式 3，旧程序无法打开。
 
 升级前在「设置 → 备份与恢复」导出备份，从托盘退出循日后再替换程序。「仅补充」按编号去重并预览累计金额变化。发生冲突时默认保留本机金额，旧备份请先核对同名会员。详见[备份与恢复](docs/guide.md#备份与恢复)。
 
 ## 试用范围
 
-面向 Windows 11 x64。桌面卡依赖 Explorer，挂载失败时仍可使用看板。Acrylic 在不支持的系统上可能回退。全屏游戏、混合缩放多屏和动态壁纸恢复仍需更多实机验证。[查看验收记录](docs/windows-validation.md)
+面向 Windows 11 x64。桌面卡依赖 Explorer，挂载失败时仍可使用看板。Acrylic 在不支持的系统上可能回退。无边框测试窗口和真实壁纸暂停恢复已通过本机测试。实际游戏帧时间、混合缩放多屏和视频壁纸下的 Explorer 重启仍需验证。[查看验收记录](docs/windows-validation.md)
 
 <details>
 <summary>校验下载文件</summary>
@@ -62,7 +64,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 将 ZIP 与同名的 `.sha256` 文件放在同一目录，在 PowerShell 中运行以下命令。返回 `True` 表示哈希一致。
 
 ```powershell
-$file = 'Dayward-v0.1.0-preview.1-windows-x64.zip'
+$file = 'Dayward-v0.1.0-rc.1-windows-x64.zip'
 (Get-FileHash $file -Algorithm SHA256).Hash -eq (Get-Content "$file.sha256").Split(' ')[0]
 ```
 

@@ -13,7 +13,7 @@ cargo build --locked --release
 ./scripts/Test-Package.ps1
 ```
 
-打包脚本按 Cargo.toml 中的版本命名文件，读取 Cargo.lock 和 Windows 依赖树。许可声明来自 Cargo 本地依赖源码，缺失许可会中止打包。Taffy 0.15.1 的 MIT 文本取自[对应源码提交](https://github.com/DioxusLabs/taffy/blob/0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a/LICENSE)。更新依赖时复核声明及脚本中的共享许可映射。
+打包前重新编译。校验脚本会核对 Windows 文件版本、产品版本和预发布标记，避免将旧程序打进新版压缩包。打包脚本按 Cargo.toml 中的版本命名文件，读取 Cargo.lock 和 Windows 依赖树。许可声明来自 Cargo 本地依赖源码，缺失许可会中止打包。Taffy 0.15.1 的 MIT 文本取自[对应源码提交](https://github.com/DioxusLabs/taffy/blob/0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a/LICENSE)。更新依赖时复核声明及脚本中的共享许可映射。
 
 在可交互桌面上另跑原生场景。测试使用独立存档，会短暂显示窗口和桌面组件。下列环境变量仅在测试进程使用。
 
@@ -23,6 +23,10 @@ $env:DAYWARD_RUN_STYLE_INPUT_TEST = '1'
 $env:DAYWARD_FORM_PREVIEW_DIR = Join-Path $PWD 'target/screenshots'
 cargo test --locked --release -- --include-ignored --test-threads=1
 ```
+
+### 从 ZIP 验证首次启动和升级
+
+在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本先核验 ZIP，再将其解压到带空格和中文的临时路径，分别用空目录、模拟 Preview 1 和格式 2 的存档启动，核对窗口响应、正常退出和旧存档哈希。启动检查不自动保存修改。格式升级、金额与备份内容由 `cargo test --locked --release upgrade_preview_profiles` 验证。此步骤复用本机系统环境，不能替代干净虚拟机安装。
 
 ### 原生专项
 
