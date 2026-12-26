@@ -48,6 +48,8 @@ export component Sidebar inherits Rectangle {
     callback turn(int);
     callback choose(string);
     callback theme-switch();
+    in property <bool> collapsible;
+    callback toggle-rail();
     private property <bool> compact:self.width<155px;
     private property <length> gap:compact ? 7px : 14px;
     private property <length> top:self.height<520px ? 14px : clamp(self.height * 0.037,17px,40px);
@@ -57,7 +59,15 @@ export component Sidebar inherits Rectangle {
     Rectangle {x:parent.width - 1px;width:1px;background:Theme.line;}
     Image {x:root.compact ? (parent.width - 28px)/2 : 22px;y:root.top;width:28px;height:28px;source:root.logo;}
     if !root.compact: Text {x:59px;y:root.top;height:28px; text:"循日";font-size:21px;font-weight:700;color:Theme.accent;vertical-alignment:center;}
-    if !root.compact: Text {x:109px;y:root.top + 4px;height:25px;text:"Dayward";font-family:"Georgia";font-size:14px;font-italic:true;color:Theme.accent;vertical-alignment:center;}
+    if !root.compact: Text {x:109px;y:root.top + 4px;height:25px;text:"Dayward";font-size:14px;color:Theme.accent;vertical-alignment:center;}
+    if root.collapsible:Tap {
+        x:root.compact ? 5px : parent.width - 36px;y:root.top - 2px;
+        width:root.compact ? parent.width - 10px : 30px;height:32px;
+        label:root.compact ? "展开导航与月历" : "收起导航";
+        Path {x:root.compact ? parent.width - 8px : 10px;y:11px;width:6px;height:10px;
+            stroke:Theme.muted;stroke-width:1.3px;commands:root.compact ? "M1 0L6 5L1 10" : "M6 0L1 5L6 10";}
+        clicked=>{root.toggle-rail();}
+    }
     // Animate the index, so a window resize never detaches the highlight.
     private property <float> cursor:min(2,root.section);
     animate cursor {duration:Theme.reduce-motion || root.section==3 ? 0ms : 210ms;easing:cubic-bezier(0.23,1,0.32,1);}
@@ -67,7 +77,7 @@ export component Sidebar inherits Rectangle {
         opacity:root.section==3 ? 0 : 1;
         animate opacity {duration:Theme.reduce-motion || root.section==3 ? 0ms : 130ms;}
     }
-    for caption[i] in ["会员看板","消费账本","桌面组件"]: Link {
+    for caption[i] in ["我的订阅","消费账本","桌面组件"]: Link {
         x:root.gap;y:root.nav-y+i*root.step;width:parent.width - 2*root.gap;
         height:root.step - 4px;label:caption;sliding:true;active:root.section==i;compact:root.compact;
         glyph:i==0 ? "M12 6C9 4 6 4 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"
@@ -76,7 +86,7 @@ export component Sidebar inherits Rectangle {
         clicked=>{root.navigate(i);}
     }
     if !root.compact && root.height>=507px: Rectangle {
-        x:root.gap;y:root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px);
+        x:root.gap;y:max(root.height - 320px,root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px));
         width:parent.width - 2*self.x;height:parent.height - self.y - 64px;
         private property <length> cell-h:min(31px,(self.height - 55px)/6);
         Tap {x:0;y:0;width:parent.width - 53px; height:28px;label:root.month+"，回到本月";

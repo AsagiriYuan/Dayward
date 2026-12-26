@@ -1,5 +1,5 @@
 //! Calendar cells project the same local dates and source indices as the board.
-use crate::{Board, CalendarCell, Theme, members::filter_rows, store::today};
+use crate::{Board, CalendarCell, Theme, presentation::filter_rows, store::today};
 use chrono::{Datelike, Months, NaiveDate};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 

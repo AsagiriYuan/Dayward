@@ -1,4 +1,5 @@
-use chrono::{Datelike, Local, NaiveDate};
+pub use crate::domain::{Period, Unit};
+use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::os::windows::ffi::OsStrExt;
 use std::{
@@ -35,35 +36,6 @@ pub struct Member {
     #[serde(default, skip_serializing_if = "crate::spending::Payments::is_empty")]
     pub payments: crate::spending::Payments,
 }
-#[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Unit {
-    Day,
-    Month,
-    Year,
-}
-
-#[derive(Clone, Copy, Serialize, Deserialize)]
-pub struct Period {
-    pub amount: u32,
-    pub unit: Unit,
-}
-
-impl Period {
-    pub fn end(self, start: NaiveDate) -> Option<NaiveDate> {
-        use chrono::{Days, Months};
-        if self.amount == 0 {
-            return None;
-        }
-        match self.unit {
-            Unit::Day => start.checked_add_days(Days::new(self.amount.into())),
-            Unit::Month => start.checked_add_months(Months::new(self.amount)),
-            Unit::Year => start.checked_add_months(Months::new(self.amount.checked_mul(12)?)),
-        }
-        .filter(|end| end.year() <= 9999)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CardStyle {
@@ -413,11 +385,7 @@ pub fn countdown(days: i32) -> String {
     }
 }
 pub fn ratio(m: &Member, now: NaiveDate) -> Option<f32> {
-    let days = (m.end - now).num_days();
-    let start = m.start?;
-    let total = (m.end - start).num_days();
-    (total > 0 && (start..=m.end).contains(&now))
-        .then(|| (days as f32 / total as f32).clamp(0., 1.))
+    crate::domain::remaining_ratio(m.start, m.end, now)
 }
 #[cfg(test)]
 mod tests {

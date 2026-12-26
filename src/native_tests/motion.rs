@@ -53,11 +53,12 @@ fn frame(ui: Board, mut output: File, n: u32) {
     assert!((size.width - 780.).abs() < 1. && (size.height - 570.).abs() < 1.);
     match n {
         0 => eprintln!("Frame size {:?}", window.size()),
-        18 | 43 => click(285., 368.),
-        31 => assert!(ui.get_show_expired()),
-        53 => assert!(!ui.get_show_expired()),
-        57 => click(320., 141.),
-        75 => click(245., 141.),
+        18 => click(670., 116.),
+        43 => click(300., 116.),
+        31 => assert_eq!(ui.get_filter(), 2),
+        53 => assert_eq!(ui.get_filter(), 0),
+        57 => click(470., 116.),
+        75 => click(300., 116.),
         93 => click(90., 171.),
         94 => assert!(ui.get_travel() > 0. && ui.get_travel() < 1.),
         99 => click(350., 183.),
@@ -71,7 +72,8 @@ fn frame(ui: Board, mut output: File, n: u32) {
             click(710., 38.);
         }
         134 => click(91., 84.),
-        149 => click(365., 215.),
+        149 => click(365., 183.),
+        155 => click(720., 26.),
         166 => {
             assert!(ui.get_editing());
             click(650., 263.);
@@ -88,17 +90,19 @@ fn frame(ui: Board, mut output: File, n: u32) {
         241 | 355 | 423 => assert!(ui.get_rest() > 0. && ui.get_rest() < 1.),
         264 => {
             assert!(!ui.get_editing());
+            key(Key::Escape);
             ui.set_scheme(1);
         }
-        282 => click(285., 368.),
-        297 => click(285., 368.),
-        299 => click(285., 368.),
+        282 => click(670., 116.),
+        297 => click(300., 116.),
+        299 => click(670., 116.),
         314 => {
-            assert!(ui.get_show_expired());
+            assert_eq!(ui.get_filter(), 2);
             assert_eq!(ui.get_rest(), 0.);
-            ui.set_show_expired(false);
+            ui.set_filter(0);
+            ui.invoke_filter_changed();
         }
-        326 => click(700., 138.),
+        326 => click(700., 30.),
         337 => ui.set_member_name("ChatGPT Plus".into()),
         343 => {
             ui.set_has_start(true);
@@ -107,8 +111,8 @@ fn frame(ui: Board, mut output: File, n: u32) {
         }
         354 => click(686., 520.),
         380 => {
-            assert_eq!(ui.get_rows().row_count(), 3);
-            key(Key::Return);
+            assert_eq!(ui.get_rows().row_count(), 5);
+            click(720., 26.);
         }
         393 => {
             assert!(ui.get_editing());
@@ -121,7 +125,7 @@ fn frame(ui: Board, mut output: File, n: u32) {
             click(691., 484.);
         }
         444 => {
-            assert_eq!(ui.get_rows().row_count(), 2);
+            assert_eq!(ui.get_rows().row_count(), 4);
             let first = ui.get_rows().row_data(0).unwrap();
             ui.invoke_edit(first.source);
             ui.set_date_mode(0);
@@ -144,7 +148,7 @@ fn frame(ui: Board, mut output: File, n: u32) {
         }
         522 => {
             assert!(!ui.get_spending_open());
-            assert_eq!(ui.get_rows().row_count(), 2);
+            assert_eq!(ui.get_rows().row_count(), 4);
             key(Key::Escape);
             assert!(!ui.get_style_view());
         }
@@ -200,10 +204,7 @@ fn check_long_list(ui: Board) {
             image::ColorType::Rgba8,
         )
         .unwrap();
-        ui.window()
-            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
-                text: slint::platform::Key::Return.into(),
-            });
+        board_click(&ui, 480., 26.);
         assert_eq!(ui.get_member_name(), "长列表测试 7");
         assert!(ui.get_editing());
         slint::quit_event_loop().unwrap();

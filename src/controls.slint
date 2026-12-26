@@ -7,16 +7,19 @@ export global Theme {
     in property <AccentColors> dark-colors;
     private property <AccentColors> roles: dark ? dark-colors : light-colors;
     out property <bool> dark: Palette.foreground == #ffffff;
-    out property <color> surface: dynamic ? roles.surface : dark ? #222723 : #fffdf7;
-    out property <color> ink: dynamic ? roles.ink : dark ? #f3f0e5 : #2c3730;
-    out property <color> muted: dynamic ? roles.muted : dark ? #b7baad : #6c695e;
-    out property <color> line: dynamic ? roles.line : dark ? #404540 : #e6e1d5;
-    out property <color> soft: dynamic ? roles.soft : dark ? #2c332e : #f7f5ed;
-    out property <color> sidebar: dynamic ? roles.soft : dark ? #1b201e : #f4f1e8;
-    out property <color> selected: dynamic ? roles.selected : dark ? #34473b : #e1e8d9;
-    out property <color> accent: dynamic ? roles.accent : dark ? #b1cdb4 : #345d4b;
-    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #172921 : #ffffff;
-    out property <color> warn: dark ? #f4bd86 : #994b21;
+    out property <color> surface: dynamic ? roles.surface : dark ? #242426 : #ffffff;
+    out property <color> ink: dynamic ? roles.ink : dark ? #fafafa : #19191c;
+    out property <color> muted: dynamic ? roles.muted : dark ? #b3b3ba : #65656d;
+    out property <color> line: dynamic ? roles.line : dark ? #39393c : #e6e6eb;
+    out property <color> soft: dynamic ? roles.soft : dark ? #39393c : #efeff2;
+    out property <color> sidebar: dynamic ? roles.soft : dark ? #1e1e20 : #f0f1f5;
+    out property <color> selected: dynamic ? roles.selected : dark ? #233f61 : #dceaff;
+    out property <color> accent: dynamic ? roles.accent : dark ? #62adff : #0060cd;
+    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #101a28 : #ffffff;
+    out property <color> warn: dark ? #ffab45 : #a44700;
+    out property <color> canvas:dynamic ? roles.soft : dark ? #171719 : #f5f5f7;
+    out property <color> highlight: dynamic ? accent : dark ? #076bdf : #006ae6;
+    out property <color> highlight-ink:dynamic ? on-accent : #ffffff;
     out property <color> paper: dark ? #393125 : #fbefdb;
     out property <color> track: dark ? #635141 : #ecd7bd;
     out property <color> edge: line.with-alpha(0.62);
@@ -183,3 +186,5 @@ export component MemberMark inherits Rectangle {
         }
     }
 }
+
+export struct Row { member-key:string, paid:string, start-label:string, source:int, pinned:bool, label:string, badge:MemberIcon, date:string, calendar:string, remaining:string, fraction:float, percent:int, progress-note:string, days:int, soon:bool, expired:bool }

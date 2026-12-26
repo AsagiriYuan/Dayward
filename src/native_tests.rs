@@ -1,6 +1,7 @@
 use super::*;
 mod motion;
 mod occlusion;
+mod studio;
 use slint::Model;
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
@@ -115,6 +116,13 @@ pub(super) fn schedule(
     data: &Store,
     launch: login::Launch,
 ) {
+    if std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
+        studio::start(ui, cards.current());
+        return;
+    }
+    // Preserve the baseline editor and calendar viewport for coordinate-driven tests.
+    ui.set_expanded_rail(true);
+    ui.window().set_size(slint::LogicalSize::new(780., 570.));
     if let Some(dir) = std::env::var_os("DAYWARD_MOTION_CAPTURE") {
         motion::start(ui, std::path::PathBuf::from(dir));
         return;
@@ -506,17 +514,12 @@ pub(super) fn schedule(
         assert!(!u.get_more_options());
         assert_eq!(u.get_end().year, 2000);
         u.set_filter(0);
-        u.set_show_expired(false);
         u.invoke_filter_changed();
         assert_eq!(u.get_expired_count(), 1);
-        assert_eq!(u.get_rows().row_count(), 1);
-        u.set_show_expired(true);
-        u.invoke_filter_changed();
-        assert_eq!(u.get_rows().row_count(), 1);
-        assert_eq!(u.get_expired_rows().row_count(), 1);
+        assert_eq!(u.get_rows().row_count(), 2);
         assert_eq!(
-            u.get_expired_rows().row_data(0).unwrap().source,
-            expired.source
+            u.get_rows().row_data(1).unwrap().member_key,
+            expired.member_key
         );
         let period_row = u.get_rows().iter().find(|r| r.label == "闰年周期").unwrap();
         u.invoke_edit(period_row.source);
@@ -854,7 +857,7 @@ fn preview_first_page(ui: &Board) {
         }
         ui.set_editing(false);
         board_click(&ui, 90., 84.);
-        board_click(&ui, 552., 450.);
+        board_click(&ui, 488., 340.);
         if !ui.get_backup_view() || !ui.get_settings_view() {
             return abort_probe("Restore did not open backup settings".into());
         }
@@ -873,7 +876,7 @@ fn preview_first_page(ui: &Board) {
             ui.set_scheme(0);
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(300), move || {
-                board_click(&ui, 420., 450.);
+                board_click(&ui, 710., 30.);
                 if !ui.get_editing() {
                     return abort_probe("Add action did not open editor".into());
                 }
@@ -899,7 +902,7 @@ fn preview_first_page(ui: &Board) {
                     if ui.get_rows().row_count() != 0 {
                         return abort_probe("Unmatched date should have no results".into());
                     }
-                    board_click(&ui, 482., 260.);
+                    board_click(&ui, 482., 116.);
                     if !ui.get_picked_date().is_empty() || ui.get_rows().row_count() != 1 {
                         return abort_probe("Clear date filter did not restore the member".into());
                     }
@@ -995,7 +998,7 @@ fn verify_renewal(ui: &Board, card: &Card) {
         if ui.get_calendar_cells().iter().any(|cell| cell.marked) {
             break;
         }
-        board_click(ui, 169., 221.);
+        board_click(ui, 169., 264.);
     }
     let index = ui
         .get_calendar_cells()
@@ -1005,11 +1008,11 @@ fn verify_renewal(ui: &Board, card: &Card) {
     board_click(
         ui,
         26. + 24. * (index % 7) as f32,
-        278. + 31. * (index / 7) as f32,
+        319. + 31. * (index / 7) as f32,
     );
     assert_eq!(ui.get_picked_date().as_str(), end.to_string());
     assert_eq!(ui.get_rows().row_count(), 1);
-    board_click(ui, 56., 221.);
+    board_click(ui, 56., 264.);
     assert_eq!(ui.get_month_offset(), 0);
     assert!(ui.get_picked_date().is_empty());
     board_click(ui, 84., 128.);
@@ -1794,9 +1797,17 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         );
         if !ui.get_editing() {
             let gap = (ui.get_rail_width() * scale).round() as usize + 6;
+            // Studio draws one continuous translucent list surface up to the divider.
+            // Other pages leave the gutter clear. Catch opaque bands in either layout.
+            let alpha = acrylic.as_slice()[gap].a;
+            if page == "board" {
+                assert!((223..=225).contains(&alpha), "Studio list alpha {alpha}");
+            } else {
+                assert_eq!(alpha, 0, "{page} acrylic gutter");
+            }
             assert!(
-                margin.clone().all(|row| row[gap].a == 0),
-                "{page} unexpected tint across the acrylic content"
+                margin.clone().all(|row| row[gap].a == alpha),
+                "{page} uneven acrylic gutter"
             );
         }
         ui.set_board_acrylic_active(false);
@@ -1976,6 +1987,12 @@ fn native_flow() {
     let _cleanup = Cleanup;
     let path = test_dir.path().join("members.json");
     store::TEST_PATH.set(path.clone()).unwrap();
+    if std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
+        studio::seed();
+        run().unwrap();
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
+        return;
+    }
     if occlusion::passive_requested() {
         occlusion::run_passive();
         return;

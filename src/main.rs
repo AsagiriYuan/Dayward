@@ -6,6 +6,7 @@ mod card_style;
 mod clock;
 mod deck;
 mod desktop;
+mod domain;
 mod icons;
 mod journal;
 mod live_wallpaper;
@@ -14,12 +15,14 @@ mod members;
 #[cfg(test)]
 mod native_tests;
 mod placement;
+mod presentation;
 mod reminders;
 mod spending;
 mod store;
 mod tray;
 use chrono::{Datelike, NaiveDate};
-use members::{apply_editor, filter_rows, open_editor, refresh};
+use members::{apply_editor, open_editor, refresh};
+use presentation::filter_rows;
 use slint::ComponentHandle;
 use std::{
     cell::{Cell, RefCell},
@@ -28,8 +31,8 @@ use std::{
 use store::{Period, Store, Unit, today};
 slint::slint! {
     #[edition = "1.19"]
-    import { Board, Card, Row, DateParts, Deck, WallpaperView, ImportRow } from "src/board.slint";
-    import { Theme, AccentColors, MemberIcon } from "src/controls.slint";
+    import { Board, Card, DateParts, Deck, WallpaperView, ImportRow } from "src/board.slint";
+    import { Row, Theme, AccentColors, MemberIcon } from "src/controls.slint";
     import { SpendRow, ReceiptLine } from "src/spending.slint";
     import { CalendarCell } from "src/journal.slint";
     export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow, SpendRow, ReceiptLine, CalendarCell }
@@ -440,12 +443,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             u.set_message("".into());
         }
     });
-    let weak = ui.as_weak();
-    ui.on_filter_changed(move || {
-        let ui = weak.unwrap();
-        ui.set_focus_source(-1);
-        filter_rows(&ui);
-    });
+    presentation::bind(&ui);
     let weak = ui.as_weak();
     let stored = data.clone();
     ui.on_open_receipts(move |source| {
@@ -513,8 +511,12 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 u.set_filter(filter);
             }
             u.set_bill_source(-1);
+            u.set_query(Default::default());
             u.set_picked_date(Default::default());
             refresh(&u, &cw.current(), &d.borrow());
+            if let Some(id) = saved_id.filter(|_| after.is_some()) {
+                u.invoke_pick_member(id.to_string().into());
+            }
             u.set_departure(before.map_or(-1, |i| i as i32));
             u.set_arrival(after.map_or(-1, |i| i as i32));
             u.set_previous_ratio(previous.unwrap_or(0.));
@@ -683,6 +685,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                     ui.set_settings_view(false);
                     ui.set_spending_open(false);
                     ui.set_picked_date(Default::default());
+                    ui.set_query(Default::default());
                     ui.set_filter(1);
                     filter_rows(&ui);
                 }

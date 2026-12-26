@@ -1,0 +1,197 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme, Action, Tabs, MemberMark, Row } from "controls.slint";
+
+component ProgressRing inherits Rectangle {
+    in property <Row> item;
+    in property <float> reveal;
+    private property <float> ratio: max(0,root.item.fraction);
+    animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
+    private property <float> arc: min(0.9999,root.ratio * root.reveal);
+    private property <color> tone: root.item.soon ? #ff9500 : Theme.accent;
+    if root.item.fraction>=0: Rectangle {
+        border-radius:self.width/2; border-width:self.width*0.056;
+        border-color:root.tone.with-alpha(0.18);
+    }
+    if root.item.fraction>=0 && root.arc>0: Path {
+        width:parent.width;height:parent.height;
+        viewbox-width:100;viewbox-height:100;
+        stroke:root.tone;stroke-width:self.width*0.056;stroke-line-cap:round;
+        MoveTo { x:50; y:2.8; }
+        ArcTo {
+            radius-x:47.2;radius-y:47.2;
+            x:50 + 47.2*sin(root.arc*360deg);
+            y:50 - 47.2*cos(root.arc*360deg);
+            sweep:true;large-arc:root.arc>0.5;
+        }
+    }
+    MemberMark {
+        side:parent.width*0.59;height:self.side;badge:root.item.badge;
+        x:(parent.width - self.width)/2;y:self.x;
+    }
+}
+
+component SubscriptionRow inherits Rectangle {
+    in property <Row> item;
+    in property <bool> selected;
+    in property <float> reveal;
+    callback pick();
+    callback move(int);
+    callback edit();
+    in property <bool> restore-focus;
+    changed restore-focus=>{if root.restore-focus {keys.focus();}}
+    height:74px;
+    border-radius:13px;
+    background:root.selected ? Theme.highlight : touch.has-hover ? Theme.soft : transparent;
+    border-width:keys.has-focus ? 2px : 0px;
+    border-color:Theme.accent;
+    accessible-role:button;
+    accessible-label:root.item.label + " " + root.item.remaining;
+    accessible-action-default=>{root.pick();}
+    private property <color> ink:root.selected ? Theme.highlight-ink : Theme.ink;
+    private property <color> secondary:root.selected ? Theme.highlight-ink : Theme.muted;
+    MemberMark {x:12px;y:16px;side:42px;height:42px;badge:root.item.badge;}
+    Text { x:66px;y:13px;width:parent.width - 174px;height:24px;color:root.ink;
+        font-size:15px;font-weight:600;overflow:elide;text:root.item.label; }
+    Text { x:66px;y:39px;width:parent.width - 158px;height:21px;color:root.secondary;
+        font-size:12px;overflow:elide;text:root.item.days<0 && !root.item.expired ? root.item.progress-note : root.item.calendar + " 到期"; }
+    Text { x:parent.width - 111px;y:root.item.fraction>=0 ? 14px : 22px;width:98px;height:30px;
+        text:root.item.days>0 ? root.item.days + " 天" : root.item.remaining;
+        font-weight:600;font-size:root.item.days>0 && root.item.days<1000 ? 19px : 13px;
+        horizontal-alignment:right;color:root.item.soon && !root.selected ? Theme.warn : root.ink;
+    }
+    if root.item.fraction>=0: Rectangle {
+        x:parent.width - 70px;y:51px;width:56px;height:4px;border-radius:2px;
+        background:root.selected ? root.ink.with-alpha(0.28) : Theme.line;
+        Rectangle {x:0px;width:parent.width*root.item.fraction*root.reveal;border-radius:2px;
+            background:root.selected ? root.ink : root.item.soon ? #ff9500 : Theme.accent;}
+    }
+    keys:=FocusScope {
+        key-pressed(e)=>{
+            if e.text==Key.Return && root.selected {root.edit();return accept;}
+            if e.text==Key.Return || e.text==" " {root.pick();return accept;}
+            if e.text==Key.UpArrow || e.text==Key.DownArrow {root.move(e.text==Key.UpArrow ? -1 : 1);return accept;}
+            reject
+        }
+    }
+    touch:=TouchArea {mouse-cursor:pointer;clicked=>{keys.focus();root.pick();}}
+}
+
+export component Studio inherits Rectangle {
+    in property <[Row]> rows;
+    in property <Row> detail;
+    in property <int> filter;
+    in property <string> date;
+    in property <string> amount;
+    in property <float> reveal;
+    in property <bool> glass;
+    in-out property <bool> opened;
+    in-out property <string> query;
+    callback pick(string);
+    callback step-selection(int);
+    callback choose(int);
+    callback search();
+    callback edit();
+    callback renew();
+    callback pin();
+    callback ledger();
+    callback create();
+    callback restore();
+    in property <bool> empty;
+    in property <int> focus-target;
+    private property <bool> single:root.width<666px;
+    private property <bool> show-detail:!root.single || (root.opened && root.rows.length>0);
+    private property <length> list-width:root.single ? root.width : clamp(root.width*0.43,334px,430px);
+    private property <bool> tight:root.height<610px;
+    list:=Rectangle {
+        x:0px;y:0px;height:parent.height;
+        width:root.list-width;visible:!root.single || !root.show-detail;
+        background:Theme.surface.with-alpha(root.glass ? 0.88 : 1);
+        Rectangle {x:parent.width - 1px;width:1px;background:Theme.line;}
+        VerticalLayout {
+            padding-top:root.tight ? 12px : 23px;padding-left:16px;padding-right:16px;spacing:10px;
+            HorizontalLayout {
+                height:36px;padding-left:5px;
+                Text {text:"我的订阅";font-size:24px;font-weight:700;color:Theme.ink;vertical-alignment:center;}
+                Action {width:92px;primary:true;label:"添加订阅";clicked=>{root.create();}}
+            }
+            LineEdit {placeholder-text:"搜索订阅";text<=>root.query;edited(s)=>{root.search();}}
+            if root.date=="":Tabs {
+                labels:["全部","即将到期","已到期"];active:root.filter;subtle:true;
+                choose(i)=>{root.choose(i);}
+            }
+            if root.date!="":Action {label:root.date + " 到期     ×";selected:true;clicked=>{root.choose(0);}}
+            if root.rows.length==0:VerticalLayout {
+                alignment:center;spacing:10px;vertical-stretch:1;
+                Text {height:24px;text:root.empty ? "还没有订阅" : "没有匹配的订阅";color:Theme.muted;horizontal-alignment:center;}
+                Action {label:root.empty ? "从备份恢复" : "清除筛选";clicked=>{if root.empty {root.restore();} else {root.query="";root.choose(0);}}}
+            }
+            if root.rows.length>0:ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    alignment:start;padding-right:4px;spacing:2px;
+                    for row[i] in root.rows: SubscriptionRow {
+                        item:row;selected:row.member-key==root.detail.member-key && !root.single;
+                        restore-focus:root.focus-target==row.source && !root.single;
+                        edit=>{root.edit();}
+                        reveal:root.reveal;
+                        pick=>{root.pick(row.member-key);}
+                        move(step)=>{root.step-selection(step);}
+                    }
+                }
+            }
+            Rectangle {height:1px;background:Theme.line;}
+            HorizontalLayout {
+                height:40px;
+                Text {text:root.rows.length + " 项订阅";font-size:13px;color:Theme.muted;vertical-alignment:center;}
+                Action {width:185px;label:"累计实付  ¥ " + root.amount;clicked=>{root.ledger();}}
+            }
+        }
+    }
+    if root.show-detail:Rectangle {
+        y:0px;height:parent.height;
+        x:root.single ? 0px : root.list-width;width:parent.width - self.x;
+        background:Theme.canvas.with-alpha(root.glass ? 0.80 : 1);
+        if root.rows.length==0:Text {
+            text:root.empty ? "添加订阅，记录下一个到期日" : "选择订阅以查看详情";
+            color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
+        }
+        if root.rows.length>0:VerticalLayout {
+            padding-left:root.tight ? 16px : 24px;padding-right:self.padding-left;
+            padding-top:root.tight ? 8px : 22px;spacing:root.tight ? 5px : 16px;
+            HorizontalLayout {
+                height:36px;
+                if root.single:Action {width:58px;label:"返回";clicked=>{root.opened=false;}}
+                Text {text:"订阅详情";font-size:14px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
+                Action {width:62px;label:"编辑";clicked=>{root.edit();}}
+            }
+            Rectangle {
+                height:root.tight ? 76px : clamp(root.height*0.32,207px,252px);
+                ring:=ProgressRing {
+                    width:root.tight ? 70px : 122px;height:self.width;
+                    x:root.tight ? 0px : (parent.width - self.width)/2;y:root.tight ? 3px : (parent.height - 196px)/2;
+                    item:root.detail;reveal:root.reveal;
+                }
+                Text {x:root.tight ? 85px : 0px;width:parent.width - self.x;y:root.tight ? 7px : ring.y + 135px;height:36px;
+                    font-size:root.tight ? 18px : 24px;font-weight:700;color:Theme.ink;
+                    horizontal-alignment:root.tight ? left : center;text:root.detail.label;overflow:elide;}
+                Text {x:root.tight ? 85px : 0px;width:parent.width - self.x;y:root.tight ? 42px : ring.y + 175px;height:24px;
+                    font-size:14px;color:Theme.muted;horizontal-alignment:root.tight ? left : center;
+                    text:root.detail.remaining + (root.detail.fraction>=0 ? "  ·  剩余 " + root.detail.percent + "%" : "");}
+            }
+            Rectangle {
+                height:root.tight ? 144px : 204px;border-radius:17px;background:Theme.surface;
+                for title[i] in ["到期日期","开通日期","累计实付","桌面组件"]: Rectangle {
+                    x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/4;
+                    if i>0: Rectangle {y:0px;height:1px;background:Theme.line;}
+                    Text {x:0px;width:parent.width;horizontal-alignment:left;text:title;color:Theme.muted;font-size:14px;vertical-alignment:center;}
+                    if i<3:Text {x:0px;width:parent.width;text:i==0 ? root.detail.date : i==1 ? root.detail.start-label : "¥ " + root.detail.paid;
+                        color:Theme.ink;font-size:14px;horizontal-alignment:right;vertical-alignment:center;}
+                    if i==3:Action {x:parent.width - 96px;y:(parent.height - self.height)/2;width:96px;control-height:30px;
+                        selected:root.detail.pinned;label:root.detail.pinned ? "已选择" : "选择此项";clicked=>{root.pin();}}
+                }
+            }
+            Action {primary:true;control-height:root.tight ? 37px : 44px;label:"记录续费";clicked=>{root.renew();}}
+            Rectangle {vertical-stretch:1;}
+        }
+    }
+}
