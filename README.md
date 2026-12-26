@@ -46,7 +46,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 | :---: | :---: |
 | ![桌面卡的尺寸、透明度和布局预览](docs/screenshots/desktop.png) | ![设置提前天数和免打扰时段](docs/screenshots/reminders.png) |
 
-以上截图均来自 Windows 原生程序，使用示例数据。[查看通用设置](docs/screenshots/settings.png) · [查看开发进度](docs/development-status.md)
+以上截图均来自 Windows 原生程序，使用示例数据。[查看通用设置](docs/screenshots/settings.png) · [新版开发计划](docs/studio/README.md)
 
 ## 数据与升级
 
@@ -83,7 +83,7 @@ cargo build --locked --release
 ./scripts/Test-Package.ps1
 ```
 
-程序位于 `target/release/dayward.exe`，发布包位于 `target/packages`。参见[构建与发布](docs/releasing.md)和[开发进度](docs/development-status.md)。
+程序位于 `target/release/dayward.exe`，发布包位于 `target/packages`。参见[构建与发布](docs/releasing.md)和[Studio 架构与迁移](docs/studio/architecture.md)。
 
 ## 许可证
 
