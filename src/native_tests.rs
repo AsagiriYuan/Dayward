@@ -881,9 +881,9 @@ fn preview_first_page(ui: &Board) {
                     return abort_probe("Add action did not open editor".into());
                 }
                 ui.set_member_name("阅读季卡".into());
-                board_click(&ui, 676., 178.);
-                for (x, unit) in [(580., 0), (706., 2), (642., 1)] {
-                    board_click(&ui, x, 265.);
+                board_click(&ui, 560., 154.);
+                for (x, unit) in [(466., 0), (585., 2), (526., 1)] {
+                    board_click(&ui, x, 414.);
                     if ui.get_date_mode() != 1 || ui.get_period_unit() != unit {
                         return abort_probe(format!("Period selector did not select {unit}"));
                     }
@@ -891,7 +891,7 @@ fn preview_first_page(ui: &Board) {
                 ui.set_period_amount("3".into());
                 save_billing_shot(&ui, "first-period");
                 ui.global::<Theme>().set_reduce_motion(false);
-                board_click(&ui, 700., 528.);
+                board_click(&ui, 570., 528.);
                 if ui.get_editing() || ui.get_all_rows().row_count() != 1 {
                     return abort_probe(format!("Save failed: {}", ui.get_message()));
                 }
@@ -1097,7 +1097,7 @@ fn verify_preset_picker(ui: &Board) {
     let presets = ui.get_platform_options();
     assert_eq!(presets.row_count(), 20);
     let end = ui.get_end();
-    board_click(ui, 625., 307.);
+    board_click(ui, 525., 414.);
     for c in ["1", "9", ".", "9"] {
         ui.window()
             .dispatch_event(WindowEvent::KeyPressed { text: c.into() });
@@ -1114,32 +1114,32 @@ fn verify_preset_picker(ui: &Board) {
     }
     ui.invoke_choose_preset(0);
     assert!(ui.get_member_name().is_empty() && ui.get_icon_key().is_empty());
-    board_click(ui, 465., 121.);
+    board_click(ui, 400., 106.);
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: "A".into() });
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text: "A".into() });
     assert_eq!(ui.get_member_name(), "A");
     ui.set_member_name("".into());
-    board_click(ui, 670., 179.);
+    board_click(ui, 560., 152.);
     assert_eq!(ui.get_date_mode(), 1);
-    board_click(ui, 560., 179.);
+    board_click(ui, 442., 152.);
     assert_eq!(ui.get_date_mode(), 0);
-    board_click(ui, 280., 121.);
+    board_click(ui, 205., 106.);
     snapshot("preset-menu.png");
     press(Key::DownArrow);
     press(Key::Return);
     assert_eq!(ui.get_member_name(), "云端书房");
     assert_eq!(ui.get_draft_icon().key, "custom");
     snapshot("preset-custom.png");
-    board_click(ui, 280., 121.);
+    board_click(ui, 205., 106.);
     press(Key::End);
     press(Key::Escape);
     assert_eq!(ui.get_member_name(), "云端书房");
-    board_click(ui, 280., 121.);
-    board_click(ui, 280., 243.);
+    board_click(ui, 205., 106.);
+    board_click(ui, 205., 230.);
     assert_eq!(ui.get_member_name(), "夸克网盘");
-    board_click(ui, 693., 121.);
+    board_click(ui, 580., 106.);
     assert!(ui.get_choosing_icon());
     ui.invoke_pick_icon(icons::resolve("", "openai"));
     assert_eq!(ui.get_member_name(), "ChatGPT Plus");
@@ -1172,8 +1172,8 @@ fn verify_preset_picker(ui: &Board) {
 fn verify_custom_platform(ui: &Board, card: &Card) {
     let index = source(ui, "桌面卡 A");
     ui.invoke_edit(index);
-    board_click(ui, 266., 121.);
-    board_click(ui, 562., 55.);
+    board_click(ui, 192., 106.);
+    board_click(ui, 430., 55.);
     assert!(ui.get_customizing());
     ui.set_platform_name("云端书房".into());
     ui.invoke_apply_platform();
@@ -1208,7 +1208,7 @@ fn verify_custom_platform(ui: &Board, card: &Card) {
             .iter()
             .all(|i| i.key != "steam" && i.key != "deepseek")
     );
-    board_click(ui, 280., 106.);
+    board_click(ui, 210., 106.);
     assert_eq!(ui.get_member_name(), "云端书房");
     assert_eq!(ui.get_active_preset(), 1);
     ui.set_editing(false);
@@ -1288,7 +1288,7 @@ fn verify_style_resize(ui: Board, card: Card) {
         let index = source(&ui, "桌面卡 A");
         let before = store::load().unwrap().members[index as usize].clone();
         ui.invoke_edit(index);
-        click(266., 121.);
+        click(192., 106.);
         assert!(ui.get_choosing_icon());
         click(282., 163.);
         assert!(!ui.get_choosing_icon());
@@ -1298,10 +1298,10 @@ fn verify_style_resize(ui: Board, card: Card) {
                 .icon
                 .is_empty()
         );
-        click(266., 121.);
+        click(192., 106.);
         click(679., 54.);
         assert!(ui.get_icon_key().is_empty());
-        click(266., 121.);
+        click(192., 106.);
         click(282., 163.);
         click(677., 53.);
         assert!(ui.get_renewing());
@@ -1774,9 +1774,11 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         let frosted = ui.window().take_snapshot().unwrap();
         let scale = ui.window().scale_factor();
         if ui.get_editing() {
-            // The drawer uses opaque paper regardless of the backdrop behind it.
+            // Sample the opaque right inset of the centered sheet, inside its rounded edge.
             let paper = |shot: &slint::SharedPixelBuffer<slint::Rgba8Pixel>| {
-                shot.as_slice()[(shot.width() * (shot.height() / 2) + shot.width() - 4) as usize]
+                shot.as_slice()[(shot.width() * (shot.height() / 2)
+                    + (shot.width() + (ui.get_editor_width() * scale) as u32) / 2
+                    - 5) as usize]
             };
             assert_eq!(paper(&solid).a, 255);
             assert_eq!(paper(&solid), paper(&frosted));

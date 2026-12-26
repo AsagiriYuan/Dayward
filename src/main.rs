@@ -31,7 +31,8 @@ use std::{
 use store::{Period, Store, Unit, today};
 slint::slint! {
     #[edition = "1.19"]
-    import { Board, Card, DateParts, Deck, WallpaperView, ImportRow } from "src/board.slint";
+    import { Board, Card, Deck, WallpaperView, ImportRow } from "src/board.slint";
+    import { DateParts } from "src/dates.slint";
     import { Row, Theme, AccentColors, MemberIcon } from "src/controls.slint";
     import { SpendRow, ReceiptLine } from "src/spending.slint";
     import { CalendarCell } from "src/journal.slint";
@@ -303,6 +304,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
     login::bind(&ui);
     ui.set_desktop_limit(store::DESKTOP_LIMIT as i32);
     ui.on_month_length(month_length);
+    ui.on_local_date(|| parts(today()));
     let editor = ui.as_weak();
     ui.on_validity_hint(move |_| members::validity_hint(&editor.unwrap()).into());
     ui.on_period_preview(|start, amount, unit| {

@@ -42,6 +42,13 @@ pub(super) fn start(ui: &Board, card: Card) {
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
     slint::Timer::single_shot(Duration::from_millis(900), move || {
         save_billing_shot(&ui, "studio-light");
+        ui.global::<Theme>().set_reduce_motion(true);
+        ui.invoke_edit(0);
+        save_billing_shot(&ui, "edit-wide");
+        ui.invoke_begin_renewal();
+        save_billing_shot(&ui, "renew-wide");
+        ui.set_renewing(false);
+        ui.set_editing(false);
         let items = card.get_items();
         let before = std::fs::read(store::path().unwrap()).unwrap();
         ui.set_query("plus".into());
@@ -65,6 +72,22 @@ pub(super) fn start(ui: &Board, card: Card) {
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(380), move || {
                 save_billing_shot(&ui, "studio-compact");
+                ui.invoke_create();
+                save_billing_shot(&ui, "add");
+                if let Err(error) = verify_dates(&ui) {
+                    return abort_probe(error.into());
+                }
+                ui.invoke_create();
+                ui.set_date_mode(1);
+                save_billing_shot(&ui, "period");
+                ui.set_choosing_icon(true);
+                save_billing_shot(&ui, "picker");
+                ui.set_editing(false);
+                ui.invoke_edit(0);
+                save_billing_shot(&ui, "edit");
+                ui.set_more_options(true);
+                save_billing_shot(&ui, "options");
+                ui.set_editing(false);
                 board_click(&ui, 575., 298.);
                 ui.set_renew_paid("9.99".into());
                 ui.invoke_commit();
@@ -90,9 +113,77 @@ pub(super) fn start(ui: &Board, card: Card) {
                     save_billing_shot(&ui, "studio-narrow");
                     ui.set_detail_open(false);
                     save_billing_shot(&ui, "studio-list");
-                    slint::quit_event_loop().unwrap();
+                    ui.invoke_create();
+                    save_billing_shot(&ui, "add-small");
+                    board_click(&ui, 341., 192.);
+                    slint::Timer::single_shot(Duration::from_millis(110), move || {
+                        save_billing_shot(&ui, "wheel-small");
+                        if ui.get_open_date() != 2 {
+                            return abort_probe("compact date did not open".into());
+                        }
+                        board_click(&ui, 240., 249.);
+                        if ui.get_open_date() != 0 {
+                            return abort_probe("compact date did not close".into());
+                        }
+                        slint::quit_event_loop().unwrap();
+                    });
                 });
             });
         });
     });
+}
+
+// Exercise the actual date picker and draft in the 780 × 570 logical viewport.
+fn verify_dates(ui: &Board) -> Result<(), &'static str> {
+    use slint::platform::{Key, WindowEvent};
+    let key = |k: Key| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: k.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: k.into() });
+    };
+    let date = |year, month, day| DateParts { year, month, day };
+    let before = std::fs::read(store::path().unwrap()).unwrap();
+    ui.set_member_name("周期边界".into());
+    ui.set_end(date(2028, 1, 31));
+    board_click(ui, 387., 332.);
+    if ui.get_end() != date(2028, 2, 29) {
+        return Err("month did not clamp to leap day");
+    }
+    key(Key::LeftArrow);
+    key(Key::UpArrow);
+    if ui.get_end() != date(2027, 2, 28) {
+        return Err("year did not clamp to February 28");
+    }
+    board_click(ui, 230., 210.);
+    if !ui.get_has_start() || ui.get_open_date() != 1 {
+        return Err("missing start selection");
+    }
+    ui.set_start(date(2027, 3, 1));
+    ui.invoke_commit();
+    if !ui.get_editing() || !ui.get_message().contains("开通日") {
+        return Err("reversed dates accepted");
+    }
+    board_click(ui, 201., 366.);
+    if ui.get_has_start() || ui.get_end() != date(2027, 2, 28) {
+        return Err("clear changed end");
+    }
+    board_click(ui, 571., 365.);
+    if ui.get_end() != parts(today()) {
+        return Err("today shortcut failed");
+    }
+    board_click(ui, 473., 528.);
+    if !ui.get_discarding() {
+        return Err("dirty cancel skipped confirmation");
+    }
+    board_click(ui, 565., 528.);
+    if ui.get_discarding() || ui.get_member_name() != "周期边界" {
+        return Err("draft lost on resume");
+    }
+    board_click(ui, 473., 528.);
+    board_click(ui, 462., 528.);
+    if ui.get_editing() || std::fs::read(store::path().unwrap()).unwrap() != before {
+        return Err("cancel persisted draft");
+    }
+    Ok(())
 }

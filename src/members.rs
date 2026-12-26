@@ -3,7 +3,7 @@ use super::{Board, Card, Row, date_from_parts, parse_period, parts, set_desktop_
 use crate::domain::Validity;
 use crate::store::{self, DESKTOP_LIMIT, Member, Store, Unit, today};
 use chrono::{Datelike, NaiveDate};
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::Cell;
 
 pub(super) fn calendar_date(end: NaiveDate, now: NaiveDate) -> slint::SharedString {
@@ -111,6 +111,40 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
     }
 }
 
+// Compare only editable inputs. Navigation, focus and hidden date fields are not edits.
+#[derive(PartialEq)]
+struct Draft {
+    name: slint::SharedString,
+    icon: slint::SharedString,
+    custom: Option<(slint::SharedString, slint::SharedString)>,
+    start: Option<super::DateParts>,
+    end: Option<super::DateParts>,
+    period: Option<(slint::SharedString, i32)>,
+    amount: slint::SharedString,
+    pinned: bool,
+}
+
+impl Draft {
+    fn read(ui: &Board) -> Self {
+        let by_period = ui.get_date_mode() == 1;
+        let icon = ui.get_icon_key();
+        let custom = (icon == "custom").then(|| {
+            let image = ui.get_custom_icon();
+            (image.title, image.payload)
+        });
+        Self {
+            name: ui.get_member_name(),
+            icon,
+            custom,
+            start: (by_period || ui.get_has_start()).then(|| ui.get_start()),
+            end: (!by_period).then(|| ui.get_end()),
+            period: by_period.then(|| (ui.get_period_amount(), ui.get_period_unit())),
+            amount: ui.get_paid_amount(),
+            pinned: ui.get_pinned(),
+        }
+    }
+}
+
 pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Option<&Member>) {
     let now = today();
     let period = member.and_then(|m| m.period);
@@ -170,6 +204,10 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
     ui.set_message("".into());
     ui.set_open_date(0);
     ui.set_more_options(false);
+    ui.set_discarding(false);
+    let original = Draft::read(ui);
+    let weak = ui.as_weak();
+    ui.on_draft_changed(move || Draft::read(&weak.unwrap()) != original);
     ui.set_editing(true);
 }
 

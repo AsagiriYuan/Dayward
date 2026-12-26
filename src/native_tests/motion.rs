@@ -76,17 +76,17 @@ fn frame(ui: Board, mut output: File, n: u32) {
         155 => click(720., 26.),
         166 => {
             assert!(ui.get_editing());
-            click(650., 263.);
+            click(488., 202.);
         }
-        183 => click(675., 345.),
-        196 => click(650., 263.),
-        208 => click(284., 526.),
+        183 => click(530., 330.),
+        196 => click(488., 202.),
+        208 => click(205., 526.),
         226 => {
             assert!(ui.get_more_options());
             key(Key::Escape);
         }
         237 => assert!(!ui.get_more_options()),
-        240 => click(690., 519.),
+        240 => click(560., 528.),
         241 | 355 | 423 => assert!(ui.get_rest() > 0. && ui.get_rest() < 1.),
         264 => {
             assert!(!ui.get_editing());
@@ -109,7 +109,7 @@ fn frame(ui: Board, mut output: File, n: u32) {
             ui.set_start(parts(today() - chrono::Days::new(8)));
             ui.set_end(parts(today() + chrono::Days::new(12)));
         }
-        354 => click(686., 520.),
+        354 => click(560., 528.),
         380 => {
             assert_eq!(ui.get_rows().row_count(), 5);
             click(720., 26.);
@@ -119,10 +119,10 @@ fn frame(ui: Board, mut output: File, n: u32) {
             assert_eq!(ui.get_member_name(), "ChatGPT Plus");
             ui.set_more_options(true);
         }
-        407 => click(691., 484.),
+        407 => click(561., 484.),
         422 => {
             assert!(ui.get_confirming());
-            click(691., 484.);
+            click(561., 484.);
         }
         444 => {
             assert_eq!(ui.get_rows().row_count(), 4);
