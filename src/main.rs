@@ -298,6 +298,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         return Ok(());
     }
     let ui = Board::new()?;
+    ui.set_build_version(env!("CARGO_PKG_VERSION").into());
     journal::bind(&ui);
     sync_motion(&ui);
     icons::bind(&ui);

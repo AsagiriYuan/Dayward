@@ -157,7 +157,7 @@ export component Meter inherits Rectangle {
         height: parent.height;
         visible: self.width > 0px;
         border-radius: min(self.width, self.height) / 2;
-        background: root.warm ? (Theme.dark ? #e8ad70 : #ca7b3c) : Theme.dynamic ? Theme.accent : Theme.dark ? #9cb89c : #79947b;
+        background: root.warm ? (Theme.dark ? #e8ad70 : #ca7b3c) : Theme.accent;
     }
 }
 export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }

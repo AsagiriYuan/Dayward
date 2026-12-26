@@ -1236,12 +1236,12 @@ fn verify_style_resize(ui: Board, card: Card) {
         assert!(ui.get_style_view());
         click(555., 264.);
         assert_eq!(store::load().unwrap().card_style.size, 0);
-        click(230., 373.);
+        click(250., 354.);
         assert!(store::load().unwrap().card_style.compact);
-        click(617., 312.);
+        click(602., 312.);
         let fade = store::load().unwrap().card_style.transparency.unwrap();
         assert!((23..=26).contains(&fade));
-        click(690., 374.);
+        click(690., 354.);
         assert_eq!(
             store::load().unwrap().card_style,
             store::CardStyle::default()
@@ -1250,35 +1250,47 @@ fn verify_style_resize(ui: Board, card: Card) {
         click(77., 534.);
         assert!(ui.get_settings_view());
         let old_theme = ui.get_appearance();
-        for (i, x) in [454., 538., 620., 705.].into_iter().enumerate() {
-            click(x, 224.);
+        for (i, x) in [445., 527., 608., 690.].into_iter().enumerate() {
+            click(x, 125.);
             assert_eq!(store::load().unwrap().appearance, i as i32);
         }
-        click(454. + old_theme as f32 * 82., 224.);
+        click(445. + old_theme as f32 * 82., 125.);
         assert_eq!(ui.get_appearance(), old_theme);
+        click(445., 125.);
         let material = ui.get_board_material();
-        for (i, x) in [524., 612., 699.].into_iter().enumerate() {
-            click(x, 333.);
+        for (i, x) in [514., 601., 688.].into_iter().enumerate() {
+            click(x, 221.);
             assert_eq!(board_material(&store::load().unwrap()), i as i32);
         }
-        click(524. + material as f32 * 87., 333.);
+        click(514. + material as f32 * 87., 221.);
         assert_eq!(ui.get_board_material(), material);
-        click(230., 121.);
+        // Collapse wallpaper-specific rows before targeting startup controls.
+        let deck_material = ui.get_desktop_material();
+        click(514., 221.);
+        click(514., 362.);
+        assert_eq!((ui.get_board_material(), ui.get_desktop_material()), (0, 0));
+        save_billing_shot(&ui, "startup-input");
+        click(712., 460.);
         assert!(ui.get_login_enabled() && !ui.get_quiet_login());
-        click(454., 124.);
+        click(712., 507.);
         assert!(ui.get_quiet_login());
-        click(230., 121.);
+        click(712., 460.);
         assert!(!ui.get_login_enabled() && !ui.get_quiet_login());
+        click(514. + deck_material as f32 * 87., 362.);
+        click(514. + material as f32 * 87., 221.);
+        assert_eq!(ui.get_desktop_material(), deck_material);
+        click(445. + old_theme as f32 * 82., 125.);
         click(710., 38.);
         assert!(ui.get_backup_view());
         click(590., 38.);
         assert!(ui.get_reminder_view());
-        click(248., 103.);
+        click(712., 92.);
         assert!(store::load().unwrap().reminders.enabled);
-        click(363., 194.);
+        save_billing_shot(&ui, "reminder-input");
+        click(490., 201.);
         assert_eq!(store::load().unwrap().reminders.days, [true, true, false]);
-        click(363., 194.);
-        click(248., 103.);
+        click(490., 201.);
+        click(712., 92.);
         assert_eq!(
             store::load().unwrap().reminders,
             reminders::Settings::default()
@@ -1290,7 +1302,7 @@ fn verify_style_resize(ui: Board, card: Card) {
         ui.invoke_edit(index);
         click(192., 106.);
         assert!(ui.get_choosing_icon());
-        click(282., 163.);
+        click(210., 163.);
         assert!(!ui.get_choosing_icon());
         assert_eq!(ui.get_icon_key(), "bilibili");
         assert!(
@@ -1299,27 +1311,27 @@ fn verify_style_resize(ui: Board, card: Card) {
                 .is_empty()
         );
         click(192., 106.);
-        click(679., 54.);
+        click(537., 54.);
         assert!(ui.get_icon_key().is_empty());
         click(192., 106.);
-        click(282., 163.);
-        click(677., 53.);
+        click(210., 163.);
+        click(580., 38.);
         assert!(ui.get_renewing());
-        click(520., 224.);
+        click(447., 285.);
         let end = before
             .end
             .checked_add_months(chrono::Months::new(12))
             .unwrap();
         assert_eq!(ui.get_renew_preview().as_str(), end.to_string());
-        click(597., 520.);
+        click(470., 464.);
         assert!(ui.get_editing() && !ui.get_renewing());
         assert_eq!(
             store::load().unwrap().members[index as usize].end,
             before.end
         );
-        click(677., 53.);
-        click(520., 224.);
-        click(698., 520.);
+        click(580., 38.);
+        click(447., 285.);
+        click(566., 464.);
         assert!(!ui.get_editing());
         let saved = store::load().unwrap();
         let renewed = &saved.members[saved.member_index(before.id).unwrap()];

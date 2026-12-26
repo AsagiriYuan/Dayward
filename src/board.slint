@@ -1,9 +1,9 @@
-import { Sprig, PaperSwitch, PaperHeading, MaterialSelector } from "paper.slint";
+import { Switch, Caption, Group, Divider, Hint, MaterialSelector } from "preferences.slint";
 import { Button, LineEdit, CheckBox, ScrollView, Palette, Slider } from "std-widgets.slint";
 import { Studio } from "studio.slint";
 import { Row, Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
 import { SpendRow, ReceiptLine, Ledger, PaymentField } from "spending.slint";
-import { CalendarCell, Sidebar, LakeScene } from "journal.slint";
+import { CalendarCell, Sidebar } from "journal.slint";
 import { DateParts, ValidityPicker } from "dates.slint";
 
 export struct ImportRow { label:string, badge:MemberIcon, date:string, pinned:bool, note:string, paid:string, selectable:bool, selected:bool, comparison:string }
@@ -122,11 +122,10 @@ export global Deck {
 component CardFace inherits Rectangle {
     in property <Row> item;
     in property <bool> force-solid;
-    in property <bool> lead: true;
     private property <bool> pending: root.item.days < 0 && !root.item.expired;
     private property <string> due: root.pending ? root.item.progress-note :
         (root.item.calendar=="" ? root.item.date : root.item.calendar)+" 到期";
-    private property <color> base: root.item.soon && !root.pending ? Theme.paper : Theme.surface;
+    private property <color> base: Theme.surface;
     private property <int> fade: root.force-solid ? 0 : round(Deck.transparency);
     private property <color> ink: Deck.readable-ink(root.base, Theme.ink, root.fade);
     private property <color> detail: Deck.readable-ink(root.base, Theme.muted, root.fade);
@@ -154,20 +153,10 @@ component CardFace inherits Rectangle {
         if !Deck.compact: HorizontalLayout {
             spacing:6px;
             if root.item.days>0: Text {text:root.item.days;color:root.headline;
-                font-family:"Georgia";font-size:root.item.days>9999 ? 18px : root.item.days>999 ? 22px : root.number-size + 7px;vertical-alignment:center;}
+                font-weight:700;font-size:root.item.days>9999 ? 18px : root.item.days>999 ? 22px : root.number-size + 7px;vertical-alignment:center;}
             Text {text:root.item.days>0 ? "天" : root.item.remaining;
                 color:root.headline;font-size:root.item.days>0 ? 15px : root.number-size - 4px;
                 font-weight:600;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
-            if root.lead && root.item.days>0: Rectangle {
-                width:Deck.card-width * (root.item.days>999 ? 0.34 : 0.45);
-                LakeScene {
-                    width:parent.width; height:self.width * 112 / 320;
-                    y:(parent.height - self.height)/2;
-                }
-            }
-            if !root.lead && root.item.days>0: Sprig {
-                ink:root.headline;opacity:0.58;width:root.number-size*1.95;height:root.number-size*1.4;
-            }
         }
         HorizontalLayout {
             spacing:4px;
@@ -186,25 +175,12 @@ component CardFace inherits Rectangle {
 component StylePreview inherits Rectangle {
     in property <Row> item;
     border-radius:16px; clip:true;
-    background: Theme.dark ? #2c3e40 : #dae8e3;
-    private property <length> landscape-width:max(self.width, self.height * 720 / 166);
-    Rectangle {
-        x:parent.width * 0.17; y:25px; width:44px; height:44px; border-radius:22px;
-        background:Theme.dark ? #dfba90 : #ffedc7;
-    }
+    background:Theme.selected;
+    // A static two-tone field makes transparency visible without capturing the desktop.
     Path {
-        width:root.landscape-width; height:self.width * 166 / 720;
-        x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
-        viewbox-width:720; viewbox-height:166;
-        commands:"M 0 92 Q 84 52 213 88 T 462 90 Q 610 22 720 50 L 720 166 L 0 166 Z";
-        fill:Theme.dark ? #425b57 : #acc7b9;
-    }
-    Path {
-        width:root.landscape-width; height:self.width * 166 / 720;
-        x:(parent.width - self.width) / 2; y:(parent.height - self.height) / 2;
-        viewbox-width:720; viewbox-height:166;
-        commands:"M 0 120 Q 139 89 265 127 T 535 117 Q 660 75 720 89 L 720 166 L 0 166 Z";
-        fill:Theme.dark ? #223934 : #799b8c;
+        width:parent.width;height:parent.height;viewbox-width:720;viewbox-height:166;
+        commands:"M0 148 C220 220 260 10 510 44 Q630 58 720 6 L720 166 L0 166 Z";
+        fill:Theme.accent.with-alpha(0.16);
     }
     CardFace {
         item:root.item; width:Deck.card-width;
@@ -230,7 +206,6 @@ component EmptySection inherits Rectangle {
                     fill:Theme.selected;
                     commands:"M9 59 Q10 40 27 37 Q38 9 73 13 Q113 3 124 35 Q149 42 144 63 Q132 84 72 82 Q9 85 9 59Z";
                 }
-                Sprig {x:parent.width*0.61;y:parent.height*0.03;width:parent.width*0.32;height:parent.height*0.42;}
                 Path {
                     width:parent.width;height:parent.height;viewbox-width:154;viewbox-height:90;
                     stroke:Theme.accent;stroke-width:2px;fill:Theme.surface;
@@ -315,6 +290,7 @@ export component Board inherits Window {
  callback save-style(bool);
  callback reset-style();
  changed desktop-view => { if !root.desktop-view { root.style-view=false; } }
+ in property <string> build-version;
  in-out property <bool> settings-view;
  in-out property <bool> reminder-view;
  in-out property <bool> backup-view;
@@ -623,9 +599,9 @@ export component Board inherits Window {
        toggle-rail=>{root.expanded-rail=!root.expanded-rail;}
        theme-switch=>{root.toggle-theme();}
    }
-   if root.spending-open:Rectangle {
+   if !root.home:Rectangle {
        x:root.rail-width;width:parent.width - self.x;
-       background:Theme.canvas.with-alpha(root.frosted-board || root.board-acrylic-active ? 0.42 : 1);
+       background:root.board-acrylic-active ? transparent : root.frosted-board ? Theme.canvas.with-alpha(0.42) : Theme.canvas;
    }
    page-body := Rectangle {
    private property <length> dx:root.width<745px ? 0px : root.travel*14px;
@@ -634,7 +610,7 @@ export component Board inherits Window {
    width:parent.width - root.rail-width;height:parent.height;
    opacity:1 - 0.18 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
-   padding-left:root.home ? 0px : clamp(root.width*0.031,16px,55px);padding-right:self.padding-left;
+   padding-left:root.home ? 0px : max(clamp(root.width*0.031,16px,55px),(parent.width - 780px)/2);padding-right:self.padding-left;
    padding-top:root.home ? 0px : 20px;
    padding-bottom:root.home ? 0px : 16px;
    spacing:root.home ? 0px : 10px;
@@ -668,8 +644,8 @@ export component Board inherits Window {
    }
    if root.settings-view || root.desktop-view: HorizontalLayout {
        spacing:6px;
-       Text {text:root.settings-view ? "设置" : "桌面组件";font-size:22px;font-weight:700;
-           font-family:"Noto Serif SC";color:Theme.accent;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
+       Text {text:root.settings-view ? "设置" : "桌面组件";font-size:24px;font-weight:700;
+           color:Theme.ink;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
        if root.desktop-view: Tabs {
            width:196px;subtle:true;labels:["显示内容","卡片样式"];active:root.style-view ? 1 : 0;
            choose(i)=>{root.style-view=i==1;root.message="";}
@@ -692,51 +668,54 @@ export component Board inherits Window {
        vertical-stretch:1;
        VerticalLayout {
            alignment:LayoutAlignment.start; spacing:root.height < 490px ? 8px : 12px; padding-right:8px;
-           StylePreview { item:root.preview-row; height:root.height < 490px ? 148px : 166px; }
-           HorizontalLayout {
-               height:36px; spacing:4px;
-               Text { text:"卡片尺寸"; color:Theme.ink; vertical-alignment:center; }
-               Tabs { width:232px;subtle:true;labels:["小","标准","大"];active:Deck.size-index;
-                   choose(i)=>{Deck.size-index=i;root.save-style(false);}
-               }
-           }
-           HorizontalLayout {
-               height:36px; spacing:16px;
-               Text { text:"背景透明度"; color:Theme.ink; vertical-alignment:center; }
-               Rectangle {
-                   horizontal-stretch:1;
-                   track:=Rectangle {
-                       width:parent.width - 20px;height:4px;border-radius:2px;background:Theme.line;
-                       Rectangle {x:0;width:parent.width * Deck.transparency / 30;border-radius:2px;background:Theme.accent;}
+           StylePreview { item:root.preview-row; height:root.height < 490px ? 136px : 166px; }
+           Group {
+               dense:root.height < 490px;
+               HorizontalLayout {
+                   height:36px; spacing:4px;
+                   Text { text:"卡片尺寸"; color:Theme.ink; vertical-alignment:center; }
+                   Tabs { width:232px;subtle:true;labels:["小","标准","大"];active:Deck.size-index;
+                       choose(i)=>{Deck.size-index=i;root.save-style(false);}
                    }
+               }
+               HorizontalLayout {
+                   height:36px; spacing:16px;
+                   Text { text:"背景透明度"; color:Theme.ink; vertical-alignment:center; }
                    Rectangle {
-                       width:18px;height:18px;border-radius:9px;background:Theme.accent;
-                       border-color:Theme.surface;border-width:3px;
-                       x:track.x + track.width * Deck.transparency / 30 - self.width/2;
+                       horizontal-stretch:1;
+                       track:=Rectangle {
+                           width:parent.width - 20px;height:4px;border-radius:2px;background:Theme.line;
+                           Rectangle {x:0;width:parent.width * Deck.transparency / 30;border-radius:2px;background:Theme.accent;}
+                       }
+                       Rectangle {
+                           width:18px;height:18px;border-radius:9px;background:Theme.accent;
+                           border-color:Theme.surface;border-width:3px;
+                           x:track.x + track.width * Deck.transparency / 30 - self.width/2;
+                       }
+                       if slide.has-focus: Rectangle {
+                           width:24px;height:24px;border-radius:12px;border-width:1px;border-color:Theme.accent;
+                           x:track.x + track.width * Deck.transparency / 30 - self.width/2;
+                       }
+                       slide:=Slider {
+                           // Keep Slint's keyboard, pointer and accessibility behavior.
+                           opacity:0; width:parent.width; height:parent.height;
+                           minimum:0; maximum:30; step:1; value <=> Deck.transparency;
+                           accessible-label:"背景透明度";
+                           changed(value) => { root.preview-transparency(round(value)); }
+                           released(value) => { Deck.transparency=round(value); root.save-style(true); }
+                       }
                    }
-                   if slide.has-focus: Rectangle {
-                       width:24px;height:24px;border-radius:12px;border-width:1px;border-color:Theme.accent;
-                       x:track.x + track.width * Deck.transparency / 30 - self.width/2;
-                   }
-                   slide:=Slider {
-                       // Keep Slint's keyboard, pointer and accessibility behavior.
-                       opacity:0; width:parent.width; height:parent.height;
-                       minimum:0; maximum:30; step:1; value <=> Deck.transparency;
-                       accessible-label:"背景透明度";
-                       changed(value) => { root.preview-transparency(round(value)); }
-                       released(value) => { Deck.transparency=round(value); root.save-style(true); }
-                   }
+                   Text { width:40px; text:round(Deck.transparency) + "%"; color:Theme.ink;
+                       horizontal-alignment:right; vertical-alignment:center; }
                }
-               Text { width:40px; text:round(Deck.transparency) + "%"; color:Theme.ink;
-                   horizontal-alignment:right; vertical-alignment:center; }
-           }
-           Rectangle { height:1px; background:Theme.line; }
-           HorizontalLayout {
-               height:36px; spacing:12px;
-               PaperSwitch { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
-               Text { text:Deck.compact ? "名称与倒计时并排" : "突出剩余天数"; color:Theme.muted;
-                   vertical-alignment:center; font-size:12px; horizontal-stretch:1; }
-               Action { width:108px; label:"恢复默认样式"; clicked=>{ root.reset-style(); } }
+               Divider {}
+               HorizontalLayout {
+                   height:36px; spacing:12px;
+                   Switch { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
+                   Text { text:Deck.compact ? "名称与倒计时并排" : "突出剩余天数"; color:Theme.muted;
+                       vertical-alignment:center; font-size:12px; horizontal-stretch:1; }
+                   Action { width:108px; label:"恢复默认样式"; clicked=>{ root.reset-style(); } }
+               }
            }
        }
    }
@@ -744,36 +723,43 @@ export component Board inherits Window {
        spacing:8px; vertical-stretch:1;
        HorizontalLayout {
            height:36px;
-           Text { text: "已选 " + root.desktop-count + " / " + root.desktop-limit; color:Theme.muted; vertical-alignment:center; }
+           Text {text:root.desktop-count==root.desktop-limit ? "已选满 "+root.desktop-limit+" 张，取消一项后可替换" : "已选 " + root.desktop-count + " / " + root.desktop-limit;
+               color:Theme.muted;vertical-alignment:center;horizontal-stretch:1;font-size:13px;overflow:elide;}
            if root.desktop-count > 0: Action {width:112px;primary:!root.desktop-visible;
                label:root.desktop-visible ? "隐藏桌面卡" : "显示桌面卡";clicked=>{root.desktop();}
            }
        }
-       ScrollView {
+       Rectangle {
            vertical-stretch:1;
-           VerticalLayout {
-               padding-right:14px;
-               alignment:LayoutAlignment.start;spacing:4px;
-               for item in root.all-rows: PinRow {
-                   item:item;
-                   available:item.pinned || root.desktop-count < root.desktop-limit;
-                   toggle => {root.desktop-select(item.source,!item.pinned);}
+           Rectangle {
+               y:0;height:min(parent.height,root.all-rows.length * 54px + 12px);
+               border-radius:15px;background:Theme.surface;clip:true;
+               ScrollView {
+                   VerticalLayout {
+                       padding:6px;padding-right:12px;alignment:LayoutAlignment.start;spacing:6px;
+                       for item in root.all-rows: PinRow {
+                           item:item;
+                           available:item.pinned || root.desktop-count < root.desktop-limit;
+                           toggle => {root.desktop-select(item.source,!item.pinned);}
+                       }
+                   }
                }
            }
        }
-       Rectangle { height:1px; background:Theme.line; }
-       HorizontalLayout {
-           height:36px; spacing:12px;
-           PaperSwitch {
-               text:"锁定位置"; checked <=> root.desktop-locked;
-               toggled => { root.lock-desktop(self.checked); }
+       Group {
+           HorizontalLayout {
+               height:40px; spacing:12px;
+               Switch {
+                   text:"锁定位置"; checked <=> root.desktop-locked;
+                   toggled => { root.lock-desktop(self.checked); }
+               }
+               Text {
+                   text:root.desktop-locked ? "轻点桌面卡打开看板" : "拖动桌面卡，靠近边缘自动吸附";
+                   color:Theme.muted; font-size:12px; vertical-alignment:center;
+                   wrap:word-wrap; horizontal-stretch:1;
+               }
+               Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
            }
-           Text {
-               text:root.desktop-locked ? "轻点桌面卡打开看板" : "拖动桌面卡，靠近边缘自动吸附";
-               color:Theme.muted; font-size:12px; vertical-alignment:center;
-               wrap:word-wrap; horizontal-stretch:1;
-           }
-           Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
        }
    }
    if root.settings-view && root.reminder-view: ScrollView {
@@ -781,34 +767,31 @@ export component Board inherits Window {
        VerticalLayout {
            padding-right:8px; spacing:14px; alignment:LayoutAlignment.start;
            Rectangle {
-               height:94px; border-radius:16px; background:Theme.selected;
+               height:94px; border-radius:16px; background:Theme.surface;
                VerticalLayout {
                    padding-left:18px; padding-right:16px; alignment:LayoutAlignment.center; spacing:6px;
+                   Switch {text:"启用到期提醒";trailing:true;checked <=> root.reminders-enabled;
+                       toggled=>{root.save-reminders();}}
                    HorizontalLayout {
-                       height:36px; spacing:8px;
-                       PaperSwitch { text:"启用到期提醒"; checked <=> root.reminders-enabled;
-                           toggled=>{root.save-reminders();} }
-                       Rectangle {horizontal-stretch:1;}
-                       if root.reminders-enabled: Action { width:96px;label:"测试通知";
-                           clicked=>{root.test-notification();} }
+                       height:36px;
+                       Hint {text:root.reminder-summary;vertical-alignment:center;horizontal-stretch:1;}
+                       if root.reminders-enabled:Action {width:96px;label:"测试通知";clicked=>{root.test-notification();}}
                    }
-                   Text { text:root.reminder-summary; color:Theme.ink; font-size:13px; overflow:elide; }
                }
            }
-           if root.reminders-enabled: VerticalLayout {
-               spacing:10px;
+           if root.reminders-enabled: Group {
                HorizontalLayout {
-                   height:36px; spacing:20px;
-                   Text { text:"提前提醒"; color:Theme.ink; vertical-alignment:center; }
-                   PaperSwitch { text:"1 天"; checked <=> root.remind-one; toggled=>{root.save-reminders();} }
-                   PaperSwitch { text:"3 天"; checked <=> root.remind-three; toggled=>{root.save-reminders();} }
-                   PaperSwitch { text:"7 天"; checked <=> root.remind-seven; toggled=>{root.save-reminders();} }
+                   height:36px; spacing:8px;
+                   Text { horizontal-stretch:1;text:"提前提醒"; color:Theme.ink; vertical-alignment:center; }
+                   Switch { width:82px;text:"1 天"; checked <=> root.remind-one; toggled=>{root.save-reminders();} }
+                   Switch { width:82px;text:"3 天"; checked <=> root.remind-three; toggled=>{root.save-reminders();} }
+                   Switch { width:82px;text:"7 天"; checked <=> root.remind-seven; toggled=>{root.save-reminders();} }
                }
                Rectangle {height:1px; background:Theme.line;}
                HorizontalLayout {
                    height:36px; spacing:12px;
-                   Text { text:"夜间免打扰"; color:Theme.ink; vertical-alignment:center; }
-                   Tabs { width:288px;subtle:true;labels:["22:00–08:00","23:00–09:00","关闭"];
+                   Text { horizontal-stretch:1;text:"夜间免打扰"; color:Theme.ink; vertical-alignment:center; }
+                   Tabs { width:270px;subtle:true;labels:["22:00–08:00","23:00–09:00","关闭"];
                        active:root.quiet-hours;choose(i)=>{root.quiet-hours=i;root.save-reminders();} }
                }
                if root.reminder-status != "": Text {text:root.reminder-status; wrap:word-wrap; color:Theme.accent;}
@@ -822,35 +805,37 @@ export component Board inherits Window {
        VerticalLayout {
            alignment:LayoutAlignment.start; spacing:16px; padding-right:8px;
            Rectangle {
-               height:100px; border-radius:16px; background:Theme.selected;
+               height:100px; border-radius:16px; background:Theme.surface;
                VerticalLayout {
                    padding-left:18px; padding-right:16px; alignment:LayoutAlignment.center; spacing:6px;
                    HorizontalLayout {
                        height:36px;
-                       Text { text:"本机 · " + root.all-rows.length + " 项会员"; color:Theme.ink; font-size:16px; font-weight:650; vertical-alignment:center; }
+                       Text { text:"本机 · " + root.all-rows.length + " 项订阅"; color:Theme.ink; font-size:16px; font-weight:650; vertical-alignment:center; }
                        Action { width:108px; label:"导出备份"; primary:true; clicked=>{root.backup-file(true);} }
                    }
-                   Text { text:"会员、实付金额和偏好将保存为明文 JSON，请妥善保管。"; color:Theme.muted; wrap:word-wrap; }
+                   Text { text:"订阅、实付金额和偏好将保存为明文 JSON，请妥善保管。"; color:Theme.muted; wrap:word-wrap; }
                }
            }
-           HorizontalLayout {
-               spacing:10px;
-               VerticalLayout {
-                   spacing:4px;
-                   Text { text:"从备份恢复"; color:Theme.ink; font-size:15px; font-weight:650; }
-                   Text { text:"选择 JSON 或 BAK 文件，预览后再确认。"; color:Theme.muted; wrap:word-wrap; }
+           Group {
+               HorizontalLayout {
+                   spacing:10px;
+                   VerticalLayout {
+                       spacing:4px;
+                       Text { text:"从备份恢复"; color:Theme.ink; font-size:15px; font-weight:650; }
+                       Text { text:"选择 JSON 或 BAK 文件，预览后再确认。"; color:Theme.muted; wrap:word-wrap; }
+                   }
+                   Action { width:108px; label:"选择备份"; clicked=>{root.backup-file(false);} }
                }
-               Action { width:108px; label:"选择备份"; clicked=>{root.backup-file(false);} }
-           }
-           Rectangle { height:1px; background:Theme.line; }
-           HorizontalLayout {
-               spacing:10px;
-               VerticalLayout {
-                   spacing:4px;
-                   Text { text:"本地存档"; color:Theme.ink; font-size:15px; font-weight:650; }
-                   Text { text:"恢复前的副本保存在 backups 文件夹。"; color:Theme.muted; wrap:word-wrap; }
+               Rectangle { height:1px; background:Theme.line; }
+               HorizontalLayout {
+                   spacing:10px;
+                   VerticalLayout {
+                       spacing:4px;
+                       Text { text:"本地存档"; color:Theme.ink; font-size:15px; font-weight:650; }
+                       Text { text:"恢复前的副本保存在 backups 文件夹。"; color:Theme.muted; wrap:word-wrap; }
+                   }
+                   Action { width:108px; label:"打开存档目录"; clicked=>{root.open-data-folder();} }
                }
-               Action { width:108px; label:"打开存档目录"; clicked=>{root.open-data-folder();} }
            }
        }
    }
@@ -905,78 +890,79 @@ export component Board inherits Window {
    if root.settings-view && !root.reminder-view && !root.backup-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
-           padding-right:12px; spacing:7px; alignment:LayoutAlignment.start;
-           HorizontalLayout {
-               height:36px;
-               PaperHeading {title:"启动";horizontal-stretch:1;}
-               Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
+           padding-right:8px; spacing:10px; alignment:LayoutAlignment.start;
+           Caption {text:"外观";}
+           Group {
+               HorizontalLayout {
+                   height:40px; spacing:6px;
+                   Text {text:"主题";vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
+                   Tabs {width:min(326px,root.width - root.rail-width - 128px);subtle:true;labels:["浅色","深色","跟随系统","跟随时间"];
+                       active:root.appearance;choose(i)=>{root.appearance=i;root.appearance-changed();}}
+               }
+               if root.appearance==3: Hint {text:"每天 07:00 切换为浅色，19:00 切换为深色。";}
+               Divider {}
+               Switch {text:"动态配色";note:"跟随 Windows 强调色";trailing:true;
+                   checked <=> root.dynamic-colors;toggled=>{root.appearance-changed();}}
+               Divider {}
+               MaterialSelector {label:"主窗背景";material <=> root.board-material;selected=>{root.appearance-changed();}}
+               if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active: Hint {
+                   text:"系统 Acrylic 暂不可用，主窗口已使用壁纸磨砂。";
+               }
            }
-           HorizontalLayout {
-               alignment:LayoutAlignment.start; spacing:12px;
-               PaperSwitch { text:"登录 Windows 时启动循日"; checked <=> root.login-enabled;
-                   enabled:!root.login-blocked; toggled=>{root.save-login();} }
-               PaperSwitch { text:"静默启动"; checked <=> root.quiet-login;
-                   enabled:root.login-enabled && !root.login-blocked; toggled=>{root.save-login();} }
+           Caption {text:"桌面组件";}
+           Group {
+               HorizontalLayout {
+                   height:36px;
+                   Text {text:root.desktop-count==0 ? "尚未选择订阅" : "已选 "+root.desktop-count+" 张卡片";
+                       color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;}
+                   Action {width:110px;label:"管理桌面卡";clicked=>{root.navigate(2);}}
+               }
+               Divider {}
+               MaterialSelector {label:"卡片背景";material <=> root.desktop-material;selected=>{root.appearance-changed();}}
+               if root.desktop-visible && root.desktop-material==1 && !root.desktop-acrylic-active: Hint {
+                   text:"系统 Acrylic 暂不可用，桌面卡已使用纯色。";
+               }
            }
-           Text { text:root.login-status != "" ? root.login-status
-                   : root.quiet-login ? "登录后只在托盘运行，恢复已开启的桌面卡和提醒。"
-                   : root.login-enabled ? "登录后打开会员看板，恢复已开启的桌面卡和提醒。"
-                   : "仅影响当前 Windows 用户，手动打开循日时始终显示看板。";
-               color:root.login-status == "" ? Theme.muted : Theme.warn; font-size:12px; wrap:word-wrap; }
-           PaperHeading {title:"外观";}
-           HorizontalLayout {
-               height:36px; spacing:12px;
-               Text { text:"软件主题"; vertical-alignment:center; color:Theme.ink; }
-               Tabs {width:min(330px,root.width - root.rail-width - 130px);subtle:true;labels:["浅色","深色","跟随系统","跟随时间"];
-                   active:root.appearance;choose(i)=>{root.appearance=i;root.appearance-changed();}}
+           if root.wallpaper-glass: Caption {text:"壁纸磨砂";}
+           if root.wallpaper-glass: Group {
+               Switch {text:"实时跟随 Wallpaper Engine";trailing:true;
+                   checked <=> root.live-wallpaper;toggled=>{root.appearance-changed();}}
+               if root.live-wallpaper: Hint {text:root.live-wallpaper-status;}
+               Divider {}
+               HorizontalLayout {
+                   height:36px;spacing:4px;
+                   Text {text:root.wallpaper-label;horizontal-stretch:1;overflow:elide;vertical-alignment:center;color:Theme.muted;}
+                   if root.wallpaper-source!="":Action {width:96px;label:"用系统壁纸";clicked=>{root.reset-wallpaper();}}
+                   Action {width:108px;label:"选择壁纸截图";clicked=>{root.choose-wallpaper();}}
+               }
            }
-           HorizontalLayout {
-               alignment:LayoutAlignment.start; spacing:12px;
-               PaperSwitch { text:"动态配色"; checked <=> root.dynamic-colors; toggled=>{root.appearance-changed();} }
-               Text { text:"随 Windows 强调色变化"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
+           Caption {text:"启动";}
+           Group {
+               Switch {text:"登录 Windows 时启动循日";trailing:true;checked <=> root.login-enabled;
+                   enabled:!root.login-blocked;toggled=>{root.save-login();}}
+               Divider {}
+               Switch {text:"静默启动";note:"仅在托盘运行";trailing:true;checked <=> root.quiet-login;
+                   enabled:root.login-enabled && !root.login-blocked;toggled=>{root.save-login();}}
+               Divider {}
+               HorizontalLayout {
+                   spacing:8px;
+                   Hint {text:root.login-status!="" ? root.login-status : "手动启动时始终打开主窗口。";
+                       color:root.login-status=="" ? Theme.muted : Theme.warn;horizontal-stretch:1;vertical-alignment:center;}
+                   Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
+               }
            }
-
-           PaperHeading {title:"磨砂与壁纸";}
-           MaterialSelector {
-               label:"主界面背景"; material <=> root.board-material;
-               selected => { root.appearance-changed(); }
-           }
-           if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active: Text {
-               text:"系统 Acrylic 暂不可用，当前使用壁纸磨砂";
-               color:Theme.muted; font-size:12px; wrap:word-wrap;
-           }
-           if root.wallpaper-glass: PaperSwitch {
-               text:"实时跟随 Wallpaper Engine 壁纸";
-               checked <=> root.live-wallpaper;
-               toggled => { root.appearance-changed(); }
-           }
-           if root.wallpaper-glass && root.live-wallpaper: Text {
-               text:root.live-wallpaper-status; color:Theme.muted; font-size:12px; wrap:word-wrap;
-           }
-           if root.wallpaper-glass: HorizontalLayout {
-               height:34px; spacing:6px;
-               Text { text:root.wallpaper-label; overflow:elide; vertical-alignment:center; color:Theme.muted; }
-               if root.wallpaper-source != "": Action { width:104px; label:"用系统壁纸"; clicked=>{root.reset-wallpaper();} }
-               Action { width:108px; label:"选择壁纸截图"; clicked=>{root.choose-wallpaper();} }
-           }
-
-           PaperHeading {title:"桌面组件";}
-           HorizontalLayout {
-               height:36px; spacing:12px;
-               Text { text:root.desktop-count == 0 ? "还没有选择要显示的会员" : "已选 " + root.desktop-count + " 张卡片";
-                   color:Theme.muted; vertical-alignment:center; }
-               Action { width:120px; label:"管理桌面卡"; clicked=>{
-                   root.settings-view=false; root.desktop-view=true; root.message="";
-               }}
-           }
-
-           MaterialSelector {
-               label:"桌面卡背景"; material <=> root.desktop-material;
-               selected => { root.appearance-changed(); }
-           }
-           if root.desktop-visible && root.desktop-material == 1 && !root.desktop-acrylic-active: Text {
-               text:"系统 Acrylic 暂不可用，桌面卡当前使用纯色";
-               color:Theme.muted; font-size:12px; wrap:word-wrap;
+           Caption {text:"关于";}
+           Group {
+               HorizontalLayout {
+                   height:46px;spacing:12px;
+                   Image {width:32px;source:root.icon;image-fit:contain;}
+                   VerticalLayout {
+                       alignment:center;spacing:2px;horizontal-stretch:1;
+                       Text {text:"循日  Dayward";color:Theme.ink;font-size:15px;font-weight:600;}
+                       Hint {text:"Studio 开发版  ·  "+root.build-version;}
+                   }
+                   Hint {text:"GPL-3.0-only";vertical-alignment:center;}
+               }
            }
        }
    }
@@ -1257,7 +1243,7 @@ export component Board inherits Window {
              expanded:root.more-options; extent:44px;
              HorizontalLayout {
                  height:36px; padding-left:10px; spacing:6px;
-                 PaperSwitch { text:"设为桌面卡"; checked <=> root.pinned; }
+                 Switch { text:"设为桌面卡"; checked <=> root.pinned; }
                  Rectangle {horizontal-stretch:1;}
                  if root.existing: Action {
                      width:116px; selected:root.confirming;
@@ -1331,7 +1317,6 @@ export component Card inherits Window {
         spacing:0px;
         for item[index] in root.items: CardFace {
             item:item;
-            lead:index==0;
             force-solid:root.glass-requested && !root.acrylic-active && !root.frost-active && !root.live-frost-active;
             if index+1<root.items.length: Rectangle {
                 x:Deck.inset; y:parent.height - 1px; width:parent.width - 2 * Deck.inset; height:1px; background:Theme.line;

@@ -42,6 +42,7 @@ pub(super) fn start(ui: &Board, card: Card) {
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
     slint::Timer::single_shot(Duration::from_millis(900), move || {
         save_billing_shot(&ui, "studio-light");
+        capture_preferences(&ui, "light");
         ui.global::<Theme>().set_reduce_motion(true);
         ui.set_spending_open(true);
         save_billing_shot(&ui, "ledger");
@@ -85,6 +86,7 @@ pub(super) fn start(ui: &Board, card: Card) {
         ui.set_scheme(1);
         slint::Timer::single_shot(Duration::from_millis(480), move || {
             save_billing_shot(&ui, "studio-dark");
+            capture_preferences(&ui, "dark");
             ui.set_spending_open(true);
             save_billing_shot(&ui, "ledger-dark");
             ui.set_spending_open(false);
@@ -92,6 +94,7 @@ pub(super) fn start(ui: &Board, card: Card) {
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(380), move || {
                 save_billing_shot(&ui, "studio-compact");
+                capture_preferences(&ui, "compact");
                 ui.invoke_create();
                 save_billing_shot(&ui, "add");
                 if let Err(error) = verify_dates(&ui) {
@@ -133,6 +136,7 @@ pub(super) fn start(ui: &Board, card: Card) {
                     save_billing_shot(&ui, "studio-narrow");
                     ui.set_detail_open(false);
                     save_billing_shot(&ui, "studio-list");
+                    capture_preferences(&ui, "small");
                     ui.set_spending_open(true);
                     save_billing_shot(&ui, "ledger-small");
                     ui.invoke_open_receipts("1".into());
@@ -235,4 +239,26 @@ fn verify_dates(ui: &Board) -> Result<(), &'static str> {
         return Err("cancel persisted draft");
     }
     Ok(())
+}
+
+fn capture_preferences(ui: &Board, suffix: &str) {
+    let snap = |name: &str| save_billing_shot(ui, &format!("{name}-{suffix}"));
+    ui.set_settings_view(true);
+    snap("preferences");
+    ui.set_reminder_view(true);
+    snap("notifications");
+    ui.set_reminders_enabled(true);
+    snap("enabled");
+    ui.set_reminders_enabled(false);
+    ui.set_reminder_view(false);
+    ui.set_backup_view(true);
+    snap("backup");
+    ui.set_backup_view(false);
+    ui.set_settings_view(false);
+    ui.set_desktop_view(true);
+    snap("widgets");
+    ui.set_style_view(true);
+    snap("style");
+    ui.set_style_view(false);
+    ui.set_desktop_view(false);
 }
