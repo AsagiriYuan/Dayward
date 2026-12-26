@@ -179,6 +179,11 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
             .unwrap_or_default()
             .into(),
     );
+    ui.set_member_count(member.map_or(0, |m| m.payments.count() as i32));
+    let prior = member.map_or(0, |m| m.payments.prior_total());
+    ui.on_projected_total(move |current, next| {
+        crate::spending::Payments::projected(prior, &current, &next).into()
+    });
     ui.set_member_total(
         member
             .filter(|m| !m.payments.is_empty())

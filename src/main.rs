@@ -448,12 +448,42 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
     presentation::bind(&ui);
     let weak = ui.as_weak();
     let stored = data.clone();
-    ui.on_open_receipts(move |source| {
+    ui.on_open_receipts(move |key| {
+        use slint::Model;
         let ui = weak.unwrap();
-        if let Some(member) = stored.borrow().members.get(source as usize) {
-            ui.set_bill_title(member.name.as_str().into());
+        let data = stored.borrow();
+        if let Some(source) = key.parse().ok().and_then(|id| data.member_index(id).ok())
+            && let Some(item) = ui.get_spending_rows().iter().find(|r| r.member_key == key)
+        {
+            let member = &data.members[source];
+            ui.set_bill_item(item);
             ui.set_bill_entries(member.payments.lines());
-            ui.set_bill_source(source);
+            ui.set_bill_source(source as i32);
+        }
+    });
+    let weak = ui.as_weak();
+    let stored = data.clone();
+    ui.on_bill_action(move |key, action| {
+        let ui = weak.unwrap();
+        let Some(index) = key
+            .parse()
+            .ok()
+            .and_then(|id| stored.borrow().member_index(id).ok())
+        else {
+            return;
+        };
+        if action == 0 {
+            ui.set_query(Default::default());
+            ui.set_picked_date(Default::default());
+            ui.set_filter(0);
+            ui.invoke_filter_changed();
+            ui.set_spending_open(false);
+            ui.invoke_pick_member(key);
+        } else {
+            ui.invoke_edit(index as i32);
+            if action == 2 && ui.get_editing() {
+                ui.invoke_begin_renewal();
+            }
         }
     });
     let selected = Rc::new(Cell::new(None::<u64>));
@@ -518,6 +548,9 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             refresh(&u, &cw.current(), &d.borrow());
             if let Some(id) = saved_id.filter(|_| after.is_some()) {
                 u.invoke_pick_member(id.to_string().into());
+                if u.get_spending_open() {
+                    u.invoke_open_receipts(id.to_string().into());
+                }
             }
             u.set_departure(before.map_or(-1, |i| i as i32));
             u.set_arrival(after.map_or(-1, |i| i as i32));

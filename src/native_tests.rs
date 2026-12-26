@@ -844,7 +844,7 @@ fn preview_first_page(ui: &Board) {
         ui.global::<Theme>().set_reduce_motion(true);
         board_click(&ui, 90., 128.);
         save_billing_shot(&ui, "empty-ledger");
-        board_click(&ui, 488., 439.);
+        board_click(&ui, 488., 403.);
         if !ui.get_editing() {
             return abort_probe("Empty ledger add failed".into());
         }
@@ -1017,9 +1017,9 @@ fn verify_renewal(ui: &Board, card: &Card) {
     assert!(ui.get_picked_date().is_empty());
     board_click(ui, 84., 128.);
     assert!(ui.get_spending_open());
-    board_click(ui, 342., 224.);
+    board_click(ui, 342., 278.);
     assert_eq!(ui.get_bill_source(), 0);
-    assert_eq!(ui.get_bill_title(), "夸克网盘");
+    assert_eq!(ui.get_bill_item().label, "夸克网盘");
     assert_eq!(ui.get_bill_entries().row_count(), 2);
     assert_eq!(ui.get_bill_entries().row_data(0).unwrap().amount, "9.99");
     assert_eq!(ui.get_bill_entries().row_data(1).unwrap().amount, "19.90");

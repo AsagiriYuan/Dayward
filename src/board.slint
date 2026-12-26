@@ -3,7 +3,7 @@ import { Button, LineEdit, CheckBox, ScrollView, Palette, Slider } from "std-wid
 import { Studio } from "studio.slint";
 import { Row, Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
 import { SpendRow, ReceiptLine, Ledger, PaymentField } from "spending.slint";
-import { CalendarCell, Sidebar, LakeScene, JournalHeader } from "journal.slint";
+import { CalendarCell, Sidebar, LakeScene } from "journal.slint";
 import { DateParts, ValidityPicker } from "dates.slint";
 
 export struct ImportRow { label:string, badge:MemberIcon, date:string, pinned:bool, note:string, paid:string, selectable:bool, selected:bool, comparison:string }
@@ -251,15 +251,15 @@ component EmptySection inherits Rectangle {
             }
         }
         Text {text:root.desktop ? "把倒计时放到桌面" : "还没有消费记录";
-            font-family:"Noto Serif SC";font-weight:700;font-size:root.small ? 19px : 23px;
+            font-weight:700;font-size:root.small ? 19px : 23px;
             color:Theme.ink;horizontal-alignment:center;}
         Text {text:root.desktop ? "添加会员后，最多可选三张桌面卡。" :
-            root.has-members ? "在看板中打开会员，填写「订阅实付」即可记账。" : "添加会员时填写「订阅实付」，账本会自动汇总。";
+            root.has-members ? "编辑订阅时填写「当期实付」，即可记账。" : "添加订阅时填写「订阅实付」，账本会自动汇总。";
             color:Theme.muted;font-size:13px;horizontal-alignment:center;wrap:word-wrap;}
         HorizontalLayout {
             alignment:LayoutAlignment.center;padding-top:root.small ? 4px : 9px;
             Action {width:130px;primary:true;add:!root.has-members;
-                label:root.has-members ? "前往会员看板" : "添加会员";clicked=>{root.proceed();}}
+                label:root.has-members ? "我的订阅" : "添加订阅";clicked=>{root.proceed();}}
         }
     }
 }
@@ -544,9 +544,12 @@ export component Board inherits Window {
  in-out property <int> month-offset;
  in property <int> soon-count;
  in-out property <int> bill-source:-1;
- in property <string> bill-title;
  in property <[ReceiptLine]> bill-entries;
- callback open-receipts(int);
+ in property <SpendRow> bill-item;
+ callback open-receipts(string);
+ callback bill-action(string,int);
+ in property <int> member-count;
+ pure callback projected-total(string,string)->string;
  callback turn-month(int);
  callback toggle-theme();
  in-out property <bool> expanded-rail;
@@ -620,6 +623,10 @@ export component Board inherits Window {
        toggle-rail=>{root.expanded-rail=!root.expanded-rail;}
        theme-switch=>{root.toggle-theme();}
    }
+   if root.spending-open:Rectangle {
+       x:root.rail-width;width:parent.width - self.x;
+       background:Theme.canvas.with-alpha(root.frosted-board || root.board-acrylic-active ? 0.42 : 1);
+   }
    page-body := Rectangle {
    private property <length> dx:root.width<745px ? 0px : root.travel*14px;
    private property <length> dy:root.lift * 6px + (root.width<745px ? root.travel*9px : 0px);
@@ -628,19 +635,10 @@ export component Board inherits Window {
    opacity:1 - 0.18 * min(1,abs(root.travel) + abs(root.lift)) - 0.04 * root.rest;
    VerticalLayout {
    padding-left:root.home ? 0px : clamp(root.width*0.031,16px,55px);padding-right:self.padding-left;
-   padding-top:root.home || root.section==1 ? 0px : 20px;
+   padding-top:root.home ? 0px : 20px;
    padding-bottom:root.home ? 0px : 16px;
    spacing:root.home ? 0px : 10px;
-   if root.section==1:Rectangle {
-       height:root.height<490px ? 84px : clamp(root.height*0.21,99px,200px);
-       // Keep the shared landscape anchored while the page beneath it moves.
-       JournalHeader {
-           width:parent.width;height:parent.height;
-           x:-page-body.dx;y:-page-body.dy;
-           title:root.home ? "订阅手帐" : "消费账本";stamp:root.day-stamp;
-           reveal:1 - 0.40 * abs((Theme.dark ? 1 : 0) - root.shade);
-       }
-   }
+   if root.section==1 && root.spending-rows.length==0:Text {text:"消费账本";font-size:24px;font-weight:700;color:Theme.ink;}
    if root.home:Studio {
        vertical-stretch:1; rows:root.rows;detail:root.detail;empty:root.all-rows.length==0;
        glass:root.frosted-board || root.board-acrylic-active;
@@ -662,9 +660,11 @@ export component Board inherits Window {
    if root.section==1 && root.spending-rows.length>0:Ledger {
        vertical-stretch:1;
        entries:root.spending-rows;amount:root.spending-total;count:root.spending-count;
-       selected:root.bill-source;title:root.bill-title;lines:root.bill-entries;
-       choose(source)=>{if source<0 {root.bill-source=-1;} else {root.open-receipts(source);}}
-       edit(source)=>{root.edit(source);}
+       opened:root.bill-source>=0;item:root.bill-item;lines:root.bill-entries;
+       choose(key)=>{if key=="" {root.bill-source=-1;} else {root.open-receipts(key);}}
+       locate=>{root.bill-action(root.bill-item.member-key,0);}
+       edit=>{root.bill-action(root.bill-item.member-key,1);}
+       renew=>{root.bill-action(root.bill-item.member-key,2);}
    }
    if root.settings-view || root.desktop-view: HorizontalLayout {
        spacing:6px;
@@ -1058,7 +1058,7 @@ export component Board inherits Window {
                          choose(i)=>{root.custom-unit=i;root.message="";} }
                  }
                  PaymentField {
-                     label:"续费实付"; note:"另记一笔，留空跳过"; amount <=> root.renew-paid;
+                     label:"续费实付"; note:root.renew-paid=="" ? "留空不新增实付" : root.projected-total(root.paid-amount,root.renew-paid); amount <=> root.renew-paid;
                      error:root.payment-error; focus-requested <=> root.payment-focus;
                      changed-value=>{root.message="";root.payment-error="";}
                  }
@@ -1284,7 +1284,7 @@ export component Board inherits Window {
                  width:114px; disclosure:true; upward:true; expanded:root.more-options; label:"更多选项";
                  clicked => {root.open-date=0;root.more-options=!root.more-options;root.confirming=false;}
              }
-             Text { text:root.renewing ? "仅记录实付，不会扣费" : root.confirming && root.member-total!="" ? "同时移除 ¥ "+root.member-total+" 消费记录" : "";
+             Text { text:root.renewing ? "仅记录实付，不会扣费" : root.confirming && root.member-total!="" ? "移除 "+root.member-count+" 笔，共 ¥ "+root.member-total : "";
                  color:root.confirming ? Theme.warn : Theme.muted;
                  font-size:12px; horizontal-stretch:1; vertical-alignment:center; wrap:word-wrap; }
              Action { width:82px; label:root.renewing ? "返回编辑" : "取消"; clicked => {

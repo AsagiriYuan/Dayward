@@ -144,7 +144,7 @@ fn frame(ui: Board, mut output: File, n: u32) {
         508 => {
             assert!(ui.get_spending_open());
             assert_eq!(ui.get_spending_rows().row_count(), 0);
-            click(488., 439.);
+            click(488., 403.);
         }
         522 => {
             assert!(!ui.get_spending_open());

@@ -179,6 +179,19 @@ impl Payments {
         (result != *self).then_some((result, conflict))
     }
 
+    pub fn prior_total(&self) -> u128 {
+        self.total() - self.current.map_or(0, |c| u128::from(c.1))
+    }
+    pub fn projected(prior: u128, current: &str, next: &str) -> String {
+        match (parse(current), parse(next)) {
+            (Ok(now), Ok(Some(extra))) => format!(
+                "续费后累计 ¥ {}",
+                yuan(prior + u128::from(now.unwrap_or_default()) + u128::from(extra))
+            ),
+            _ => String::new(),
+        }
+    }
+
     pub fn amount(&self) -> String {
         yuan(self.total())
     }
@@ -209,19 +222,29 @@ pub fn refresh(ui: &Board, store: &Store, rows: &[Row]) {
     let count: usize = ranked.iter().map(|(_, n, _)| n).sum();
     ui.set_spending_total(yuan(total).into());
     ui.set_spending_count(format!("{count} 笔").into());
+    let mut running = 0;
     let entries = ranked
         .into_iter()
-        .map(|(amount, n, row)| SpendRow {
-            source: row.source,
-            label: row.label.clone(),
-            badge: row.badge.clone(),
-            amount: yuan(amount).into(),
-            count: format!("{n} 笔").into(),
-            share: if total == 0 {
-                0.
-            } else {
-                amount as f32 / total as f32
-            },
+        .map(|(amount, n, row)| {
+            let before = running;
+            running += amount;
+            SpendRow {
+                member_key: row.member_key.clone(),
+                offset: if total == 0 {
+                    0.
+                } else {
+                    before as f32 / total as f32
+                },
+                label: row.label.clone(),
+                badge: row.badge.clone(),
+                amount: yuan(amount).into(),
+                count: format!("{n} 笔").into(),
+                share: if total == 0 {
+                    0.
+                } else {
+                    amount as f32 / total as f32
+                },
+            }
         })
         .collect::<Vec<_>>();
     ui.set_spending_rows(ModelRc::new(VecModel::from(entries)));
@@ -230,6 +253,25 @@ pub fn refresh(ui: &Board, store: &Store, rows: &[Row]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn renewal_projection_replaces_current_without_changing_history() {
+        let mut p = Payments::default();
+        p.update("12.01", Some("20.00")).unwrap();
+        let prior = p.prior_total();
+        assert_eq!(
+            Payments::projected(prior, "0.99", "0"),
+            "续费后累计 ¥ 13.00"
+        );
+        assert_eq!(Payments::projected(prior, "", "0.01"), "续费后累计 ¥ 12.02");
+        for invalid in ["", "-1", "1.999"] {
+            assert!(Payments::projected(prior, "1", invalid).is_empty());
+        }
+        assert_eq!(p.amount(), "32.01");
+        p.update("0.99", Some("0")).unwrap();
+        assert_eq!(p.amount(), "13.00");
+        assert_eq!(p.count(), 3);
+    }
+
     #[test]
     fn same_end_with_a_new_receipt_keeps_the_original_payment() {
         let mut original = Payments::default();

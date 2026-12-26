@@ -1,7 +1,7 @@
-import { LineEdit, ScrollView, ListView } from "std-widgets.slint";
-import { Theme, MemberIcon, MemberMark, Action, Meter } from "controls.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Theme, MemberIcon, MemberMark, Action } from "controls.slint";
 export struct ReceiptLine {label:string, amount:string, current:bool}
-export struct SpendRow { source:int, label:string, badge:MemberIcon, amount:string, count:string, share:float }
+export struct SpendRow { member-key:string, offset:float, label:string, badge:MemberIcon, amount:string, count:string, share:float }
 
 export component PaymentField inherits HorizontalLayout {
     in property <string> error;
@@ -31,83 +31,123 @@ export component PaymentField inherits HorizontalLayout {
     }
 }
 
-export component Ledger inherits VerticalLayout {
+export component Ledger inherits Rectangle {
     in property <[SpendRow]> entries;
     in property <string> amount;
     in property <string> count;
-    in property <int> selected:-1;
-    in property <string> title;
+    in property <SpendRow> item;
+    in property <bool> opened;
     in property <[ReceiptLine]> lines;
-    callback choose(int);
-    callback edit(int);
-    spacing:10px;
-    HorizontalLayout {
-        height:40px;
-        if root.selected<0:Text {text:"您在会员订阅上已经消费了 "+root.amount+" 元。";color:Theme.ink;font-size:15px;font-weight:600;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
-        if root.selected<0:Text {text:root.count;color:Theme.muted;vertical-alignment:center;}
-        if root.selected>=0:Action {width:88px;label:"‹  账本";clicked=>{root.choose(-1);}}
-        if root.selected>=0:Text {text:root.title;color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
-        if root.selected>=0:Action {width:100px;primary:true;label:"编辑会员";clicked=>{root.edit(root.selected);}}
-    }
-    Rectangle {height:1px;background:Theme.line;}
-    if root.selected<0:ScrollView {
-        vertical-stretch:1;
+    callback choose(string);
+    callback edit();
+    callback locate();
+    callback renew();
+    private property <bool> small:self.height<450px;
+    private property <float> phase:opened ? 1 : 0;
+    animate phase {duration:Theme.reduce-motion ? 0ms : 180ms;easing:ease-out;}
+    Rectangle {
+        width:min(parent.width,780px);x:(parent.width - self.width)/2;
+        visible:!root.opened;
         VerticalLayout {
-            padding-right:10px;alignment:LayoutAlignment.start;
-            for item in root.entries:Rectangle {
-                animate background {duration:Theme.reduce-motion ? 0ms : 135ms;}
-                height:66px;border-radius:9px;background:hit.has-hover ? Theme.soft : transparent;
-                border-width:keys.has-focus ? 1px : 0px;border-color:Theme.accent;
-                accessible-role:button;accessible-label:item.label+" "+item.count+" "+item.amount+" 元";
-                accessible-action-default=>{root.choose(item.source);}
-                HorizontalLayout {
-                    padding-left:10px;padding-right:8px;spacing:12px;
-                    MemberMark {badge:item.badge;side:36px;}
-                    VerticalLayout {alignment:LayoutAlignment.center;horizontal-stretch:1;spacing:4px;
-                        Text {text:item.label;color:Theme.ink;font-size:15px;overflow:elide;}
-                        Text {text:item.count;font-size:12px;color:Theme.muted;}
+            spacing:root.small ? 8px : 14px;
+            Text {height:root.small ? 32px : 42px;text:"消费账本";color:Theme.ink;font-weight:700;font-size:24px;vertical-alignment:center;}
+            Rectangle {
+                height:root.small ? 90px : 130px;background:Theme.surface;border-radius:16px;
+                VerticalLayout {
+                    padding:root.small ? 12px : 18px;spacing:5px;
+                    HorizontalLayout {
+                        Text {text:"累计实付";color:Theme.muted;font-size:13px;horizontal-stretch:1;}
+                        Text {text:root.entries.length+" 项订阅  ·  "+root.count;color:Theme.muted;font-size:13px;}
                     }
-                    if root.width>480px:VerticalLayout {alignment:LayoutAlignment.center;width:min(160px,root.width*0.18);
-                        Meter {height:4px;fraction:item.share;reveal:1;}
+                    Text {text:"¥ "+root.amount;color:Theme.ink;vertical-alignment:center;vertical-stretch:1;font-size:root.small ? 25px : 34px;font-weight:700;}
+                    Rectangle {
+                        height:9px;border-radius:5px;background:Theme.soft;clip:true;
+                        for entry in root.entries:Rectangle {
+                            x:parent.width * entry.offset;width:parent.width * entry.share;
+                            background:Theme.dark ? entry.badge.tint.mix(#ffffff,0.66) : entry.badge.tint;
+                        }
                     }
-                    Text {text:round(item.share*100)+"%";color:Theme.muted;vertical-alignment:center;font-size:12px;}
-                    Text {text:"¥ "+item.amount;min-width:85px;color:Theme.accent;font-family:"Georgia";font-size:17px;horizontal-alignment:right;vertical-alignment:center;}
-                    Text {text:"›";color:Theme.muted;font-size:18px;vertical-alignment:center;}
+                    if !root.small:Text {text:"仅统计已记录的实付金额";font-size:12px;color:Theme.muted;}
                 }
-                keys:=FocusScope {key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.choose(item.source);return accept;}reject}}
-                hit:=TouchArea {mouse-cursor:pointer;clicked=>{root.choose(item.source);}}
+            }
+            Text {text:"按订阅查看";font-weight:600;color:Theme.muted;font-size:13px;}
+            Rectangle {
+                vertical-stretch:1;
+                Rectangle {
+                    y:0px;height:min(parent.height,root.entries.length * (root.small ? 52px : 64px));
+                    background:Theme.surface;border-radius:15px;clip:true;
+                    ListView {
+                        for entry[i] in root.entries:Rectangle {
+                            height:root.small ? 52px : 64px;
+                            animate background {duration:Theme.reduce-motion ? 0ms : 120ms;}
+                            background:hit.pressed ? Theme.selected : hit.has-hover ? Theme.field : transparent;
+                            border-width:keys.has-focus ? 1px : 0px;border-color:Theme.accent;
+                            accessible-role:button;accessible-label:entry.label+" "+entry.count+" "+entry.amount+" 元";
+                            accessible-action-default=>{root.choose(entry.member-key);}
+                            HorizontalLayout {
+                                padding-left:14px;padding-right:18px;spacing:12px;
+                                MemberMark {badge:entry.badge;side:root.small ? 32px : 38px;}
+                                VerticalLayout {
+                                    alignment:LayoutAlignment.center;horizontal-stretch:1;spacing:2px;
+                                    Text {text:entry.label;color:Theme.ink;font-size:15px;overflow:elide;}
+                                    Text {text:entry.count+(root.amount=="0.00" ? "" : "  ·  "+round(entry.share*1000)/10+"%");color:Theme.muted;font-size:12px;}
+                                }
+                                Text {text:"¥ "+entry.amount;color:Theme.ink;font-size:15px;font-weight:600;vertical-alignment:center;}
+                                Text {text:"›";color:Theme.muted;font-size:19px;vertical-alignment:center;}
+                            }
+                            if i+1<root.entries.length:Rectangle {x:62px;y:parent.height - 1px;height:1px;width:parent.width - 76px;background:Theme.line;}
+                            keys:=FocusScope {key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.choose(entry.member-key);return accept;}reject}}
+                            hit:=TouchArea {mouse-cursor:pointer;clicked=>{root.choose(entry.member-key);}}
+                        }
+                    }
+                }
             }
         }
     }
-    if root.selected>=0:ListView {
-        vertical-stretch:1;
-        for line in root.lines:Rectangle {
-            height:52px;border-radius:9px;background:line.current ? Theme.soft : transparent;
+    if root.opened:Rectangle {
+        width:min(parent.width,780px);x:(parent.width - self.width)/2 + 12px*(1 - root.phase);opacity:0.72 + root.phase*0.28;
+        VerticalLayout {
+            spacing:root.small ? 8px : 14px;
             HorizontalLayout {
-                padding-left:14px;padding-right:18px;spacing:12px;
-                Text {text:line.label;color:line.current ? Theme.accent : Theme.ink;font-size:14px;vertical-alignment:center;horizontal-stretch:1;}
-                Text {text:"¥ "+line.amount;font-family:"Georgia";font-size:18px;color:Theme.accent;vertical-alignment:center;}
+                height:36px;
+                Action {width:90px;label:"‹  账本";clicked=>{root.choose("");}}
+                Rectangle {horizontal-stretch:1;}
+                Action {width:94px;label:"查看订阅";clicked=>{root.locate();}}
             }
-            if !line.current:Rectangle {height:1px;y:parent.height - 1px;background:Theme.edge;}
-        }
-    }
-}
-
-export component LedgerLink inherits Rectangle {
-    in property <string> amount;
-    callback open();
-    height:55px;
-    Rectangle{y:0;height:1px;background:Theme.line;}
-    HorizontalLayout {
-        spacing:9px;
-        VerticalLayout {alignment:LayoutAlignment.center;width:18px;
-            Path {width:17px;height:17px;viewbox-width:24;viewbox-height:24;stroke:Theme.muted;stroke-width:1.35px;
-                commands:"M4 7H19Q21 7 21 9V18Q21 20 19 20H5Q2 20 2 17V7Q2 5 4 5L17 2V7M21 11H16A2.5 2.5 0 1 0 16 16H21M16 13.5H17";}
-        }
-        Text {text:"累计消费";color:Theme.muted;vertical-alignment:center;font-size:13px;}
-        Text {text:"¥ "+root.amount;color:Theme.ink;vertical-alignment:center;font-family:"Georgia";font-size:19px;font-weight:600;horizontal-stretch:1;overflow:elide;}
-        VerticalLayout {alignment:LayoutAlignment.center;width:104px;
-            Action {label:"查看账本  →";clicked=>{root.open();}}
+            Rectangle {
+                height:root.small ? 74px : 104px;background:Theme.surface;border-radius:16px;
+                HorizontalLayout {
+                    padding:14px;spacing:12px;
+                    MemberMark {badge:root.item.badge;side:root.small ? 36px : 48px;}
+                    VerticalLayout {
+                        horizontal-stretch:1;alignment:LayoutAlignment.center;spacing:4px;
+                        Text {text:root.item.label;color:Theme.ink;font-size:17px;font-weight:600;overflow:elide;}
+                        Text {text:"累计实付  ·  "+root.item.count;color:Theme.muted;font-size:12px;}
+                    }
+                    Text {text:"¥ "+root.item.amount;color:Theme.ink;font-weight:700;font-size:root.small ? 19px : 26px;vertical-alignment:center;}
+                }
+            }
+            Text {text:"支付明细";font-weight:600;color:Theme.muted;font-size:13px;}
+            Rectangle {
+                vertical-stretch:1;background:Theme.surface;border-radius:15px;clip:true;
+                ListView {
+                    for line[i] in root.lines:Rectangle {
+                        height:root.small ? 44px : 54px;
+                        HorizontalLayout {
+                            padding-left:16px;padding-right:20px;
+                            Text {text:line.label;color:line.current ? Theme.accent : Theme.ink;font-size:14px;vertical-alignment:center;horizontal-stretch:1;}
+                            Text {text:"¥ "+line.amount;font-size:16px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
+                        }
+                        if i+1<root.lines.length:Rectangle {x:16px;width:parent.width - 32px;height:1px;y:parent.height - 1px;background:Theme.edge;}
+                    }
+                }
+            }
+            HorizontalLayout {
+                height:38px;spacing:10px;
+                Rectangle {horizontal-stretch:1;}
+                Action {width:98px;label:"编辑订阅";clicked=>{root.edit();}}
+                Action {width:112px;label:"记录续费";primary:true;clicked=>{root.renew();}}
+            }
         }
     }
 }

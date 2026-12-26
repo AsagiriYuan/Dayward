@@ -43,6 +43,23 @@ pub(super) fn start(ui: &Board, card: Card) {
     slint::Timer::single_shot(Duration::from_millis(900), move || {
         save_billing_shot(&ui, "studio-light");
         ui.global::<Theme>().set_reduce_motion(true);
+        ui.set_spending_open(true);
+        save_billing_shot(&ui, "ledger");
+        board_click(&ui, 510., 597.);
+        if ui.get_bill_item().member_key != "4" {
+            return abort_probe("last ledger row clipped".into());
+        }
+        board_click(&ui, 318., 38.);
+        board_click(&ui, 510., 286.);
+        if ui.get_bill_item().member_key != "3" {
+            return abort_probe("ledger rank does not map to ChatGPT".into());
+        }
+        save_billing_shot(&ui, "ledger-detail");
+        board_click(&ui, 990., 38.);
+        if ui.get_spending_open() || ui.get_detail().member_key != "3" {
+            return abort_probe("ledger deep link".into());
+        }
+        ui.invoke_pick_member("1".into());
         ui.invoke_edit(0);
         save_billing_shot(&ui, "edit-wide");
         ui.invoke_begin_renewal();
@@ -68,6 +85,9 @@ pub(super) fn start(ui: &Board, card: Card) {
         ui.set_scheme(1);
         slint::Timer::single_shot(Duration::from_millis(480), move || {
             save_billing_shot(&ui, "studio-dark");
+            ui.set_spending_open(true);
+            save_billing_shot(&ui, "ledger-dark");
+            ui.set_spending_open(false);
             ui.set_scheme(0);
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(380), move || {
@@ -113,6 +133,35 @@ pub(super) fn start(ui: &Board, card: Card) {
                     save_billing_shot(&ui, "studio-narrow");
                     ui.set_detail_open(false);
                     save_billing_shot(&ui, "studio-list");
+                    ui.set_spending_open(true);
+                    save_billing_shot(&ui, "ledger-small");
+                    ui.invoke_open_receipts("1".into());
+                    save_billing_shot(&ui, "history-small");
+                    if ui.get_bill_entries().row_count() != 2
+                        || ui.get_bill_item().amount != "28.89"
+                    {
+                        return abort_probe("receipt history".into());
+                    }
+                    ui.invoke_bill_action("1".into(), 2);
+                    ui.set_renew_paid("2.11".into());
+                    save_billing_shot(&ui, "renew-small");
+                    if !ui.get_renewing()
+                        || ui.invoke_projected_total(ui.get_paid_amount(), ui.get_renew_paid())
+                            != "续费后累计 ¥ 31.00"
+                    {
+                        return abort_probe("projection".into());
+                    }
+                    ui.invoke_commit();
+                    ui.invoke_commit();
+                    if ui.get_bill_item().member_key != "1"
+                        || ui.get_bill_item().amount != "31.00"
+                        || ui.get_bill_entries().row_count() != 3
+                        || ui.get_spending_total() != "247.00"
+                    {
+                        return abort_probe("double submit or wrong ledger selection".into());
+                    }
+                    ui.set_renewing(false);
+                    ui.set_spending_open(false);
                     ui.invoke_create();
                     save_billing_shot(&ui, "add-small");
                     board_click(&ui, 341., 192.);

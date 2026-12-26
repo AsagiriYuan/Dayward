@@ -220,23 +220,6 @@ export component LakeScene inherits Rectangle {
     }
 }
 
-export component JournalHeader inherits Rectangle {
-    in property <string> title;
-    in property <string> stamp;
-    in property <float> reveal:1;
-    LakeScene {
-        width:min(parent.width*(root.width<460px ? 0.49 : 0.59),parent.height * 320 / 112);
-        height:self.width * 112 / 320;
-        x:parent.width - self.width;
-        y:(parent.height - self.height)/2 + 3px*(1 - root.reveal);
-        opacity:root.reveal;
-    }
-    Text {x:0;text:root.title;y:parent.height*0.5 - self.height/2 - 13px;height:44px;color:Theme.accent;font-family:"Noto Serif SC";font-size:clamp(25px,parent.width*0.056,38px);font-weight:800;vertical-alignment:center;}
-    Rectangle {x:0;width:19px;height:1px;y:parent.height*0.5 + 22px;background:Theme.warn;}
-    Text {x:28px;y:parent.height*0.5 + 10px;height:24px;vertical-alignment:center;
-         text:root.stamp;color:Theme.muted;font-size:root.width<510px ? 12px : 13px;}
-}
-
 export component JournalFilters inherits Rectangle {
     in property <int> active;
     in property <int> total;
