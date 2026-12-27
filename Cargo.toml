@@ -8,6 +8,7 @@ publish = false
 edition = "2024"
 
 [dependencies]
+sha2 = "0.10"
 uuid = { version = "1", features = ["v4", "serde"] }
 base64 = "0.22.1"
 winreg = "0.56"

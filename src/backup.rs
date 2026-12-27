@@ -184,7 +184,7 @@ impl Preview {
         Ok(Self {
             source,
             bytes,
-            original: store::read_optional(main)?,
+            original: state.checked_original(main)?,
             backup,
             additions,
             changes,

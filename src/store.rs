@@ -1,6 +1,8 @@
 pub use crate::domain::{Period, Unit};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::cell::Cell;
 use std::os::windows::ffi::OsStrExt;
 use std::{
     fs,
@@ -56,6 +58,9 @@ impl Default for CardStyle {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Store {
+    // Each clone is a draft based on a specific disk revision. Never serialize it.
+    #[serde(skip)]
+    revision: Cell<Option<[u8; 32]>>,
     pub version: u32,
     pub members: Vec<Member>,
     #[serde(default = "default_appearance")]
@@ -85,7 +90,40 @@ pub struct Store {
     #[serde(default)]
     pub wallpaper_source: String,
 }
+fn fingerprint(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
 impl Store {
+    fn validate_ids(&self) -> io::Result<()> {
+        let mut local_ids = std::collections::HashSet::new();
+        if self.members.iter().any(|m| !local_ids.insert(m.id)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "会员编号重复"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if self
+            .members
+            .iter()
+            .filter_map(|m| m.uid)
+            .any(|id| id.is_nil() || !seen.insert(id))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "会员标识无效或重复",
+            ));
+        }
+        Ok(())
+    }
+    pub(crate) fn checked_original(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
+        let original = read_optional(path)?;
+        if self.revision.get() != original.as_deref().map(fingerprint) {
+            return Err(io::Error::other(
+                "主存档已更改或移走，未覆盖文件。请先记下修改，再重新打开循日。",
+            ));
+        }
+        Ok(original)
+    }
+
     // Older clients ignore unknown member fields. Prevent them from dropping payments on save.
     pub fn protect_payments(&mut self) {
         for member in &mut self.members {
@@ -238,22 +276,12 @@ fn decode(bytes: &[u8]) -> io::Result<Store> {
         ));
     }
     let mut state: Store = serde_json::from_slice(bytes).map_err(invalid)?;
-    let mut seen = std::collections::HashSet::new();
-    if state
-        .members
-        .iter()
-        .filter_map(|m| m.uid)
-        .any(|id| id.is_nil() || !seen.insert(id))
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "会员标识无效或重复",
-        ));
-    }
+    state.validate_ids()?;
     // Do not mint a different member ID on every read of an unsaved v2 file.
     if state.members.iter().any(|m| !m.payments.is_empty()) {
         state.version = PAYMENT_VERSION;
     }
+    state.revision.set(Some(fingerprint(bytes)));
     Ok(state)
 }
 
@@ -274,6 +302,7 @@ fn startup_at(path: PathBuf) -> io::Result<Startup> {
     let backup = read_optional(&path.with_extension("bak"))?;
     if damaged.is_none() && backup.is_none() {
         return Ok(Startup::Ready(Store {
+            revision: Cell::new(None),
             version: 1,
             members: vec![],
             appearance: default_appearance(),
@@ -325,21 +354,51 @@ pub fn save(store: &Store) -> io::Result<()> {
 
 pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
     fs::create_dir_all(dest.parent().unwrap())?;
+    store.validate_ids()?;
     let next = serde_json::to_vec(store)?;
     if next.len() as u64 > MAX_BYTES {
         return Err(io::Error::other(
             "存档超过 64 MiB，请减少自定义图片或会员后再保存。",
         ));
     }
-    if let Some(previous) = read_optional(dest)? {
-        // Re-saving unchanged settings must not replace the last distinct backup.
-        if previous == next {
-            return Ok(());
-        }
-        decode(&previous)?;
-        atomic_write(&dest.with_extension("bak"), &previous)?;
+    let previous = store.checked_original(dest)?;
+    if previous.as_ref() == Some(&next) {
+        return Ok(());
     }
-    atomic_write(dest, &next)
+    // Flush the new primary before rotating any recovery file.
+    let staged = stage(dest, |file| file.write_all(&next))?;
+    if let Some(previous) = previous {
+        let backup = dest.with_extension("bak");
+        // Stage the previous primary and keep the last distinct backup recoverable
+        // even if Windows refuses to replace the primary after rotation.
+        let rotation = stage(&backup, |file| file.write_all(&previous))?;
+        let rollback = match read_optional(&backup)? {
+            Some(old) if old != previous => Some(stage(&backup, |file| file.write_all(&old))?),
+            _ => None,
+        };
+        if read_optional(dest)?.as_ref() != Some(&previous) {
+            return Err(io::Error::other("写入期间主存档已变化，操作已取消。"));
+        }
+        replace(&rotation, &backup)?;
+        if let Err(error) = replace(&staged, dest) {
+            if let Some(old) = rollback
+                && (read_optional(&backup).ok().flatten().as_ref() != Some(&previous)
+                    || replace(&old, &backup).is_err())
+            {
+                let path = old.keep().map_err(io::Error::other)?;
+                return Err(io::Error::other(format!(
+                    "保存失败，旧备份另存为 {}：{error}",
+                    path.display()
+                )));
+            }
+            return Err(error);
+        }
+    } else {
+        // Do not overwrite a file created by another writer after first launch.
+        staged.persist_noclobber(dest).map_err(|e| e.error)?;
+    }
+    store.revision.set(Some(fingerprint(&next)));
+    Ok(())
 }
 
 fn atomic_write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -350,6 +409,14 @@ fn stage_and_replace(
     dest: &Path,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
+    let tmp = stage(dest, write)?;
+    replace(&tmp, dest)
+}
+
+fn stage(
+    dest: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<tempfile::TempPath> {
     // A stale or locked .tmp must never be truncated. Keep the staging file
     // beside the destination so replacement is atomic on the same volume.
     let mut file = tempfile::Builder::new()
@@ -357,8 +424,10 @@ fn stage_and_replace(
         .tempfile_in(dest.parent().unwrap())?;
     write(file.as_file_mut())?;
     file.as_file().sync_all()?;
-    let tmp = file.into_temp_path();
+    Ok(file.into_temp_path())
+}
 
+fn replace(tmp: &Path, dest: &Path) -> io::Result<()> {
     let wide = |p: &Path| {
         p.as_os_str()
             .encode_wide()
@@ -367,7 +436,7 @@ fn stage_and_replace(
     };
     if unsafe {
         MoveFileExW(
-            wide(&tmp).as_ptr(),
+            wide(tmp).as_ptr(),
             wide(dest).as_ptr(),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
@@ -390,6 +459,95 @@ pub fn ratio(m: &Member, now: NaiveDate) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PAID: &[u8] = include_bytes!("../tests/fixtures/format-3.json");
+
+    #[test]
+    fn paid_profile_preserves_history_and_settings_across_retries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        let backup = path.with_extension("bak");
+        fs::write(&path, PAID).unwrap();
+        let Startup::Ready(mut state) = startup_at(path.clone()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(fs::read(&path).unwrap(), PAID);
+        assert!(!backup.exists());
+        assert_eq!(state.members[0].payments.amount(), "28.89");
+        assert_eq!(state.members[0].payments.count(), 3);
+        let mut expected = serde_json::to_value(&state).unwrap();
+        assert!(expected.get("revision").is_none());
+        let mut stale = state.clone();
+        state.members[0].payments.update("10.01", None).unwrap();
+        save_at(&path, &state).unwrap();
+        expected["members"][0]["payments"]["current"][1] = 1001.into();
+        let current = fs::read(&path).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&current).unwrap(),
+            expected
+        );
+        assert_eq!(
+            decode(&current).unwrap().members[0].payments.amount(),
+            "28.91"
+        );
+        stale.members.clear();
+        assert!(save_at(&path, &stale).is_err());
+        save_at(&path, &state).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), current);
+        assert_eq!(fs::read(&backup).unwrap(), PAID);
+        fs::remove_file(&path).unwrap();
+        assert!(save_at(&path, &state).is_err());
+        assert!(!path.exists());
+        assert_eq!(fs::read(&backup).unwrap(), PAID);
+    }
+
+    #[test]
+    fn duplicate_local_ids_never_become_live_or_recovery_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        fs::write(&path, PAID).unwrap();
+        let mut s = decode(PAID).unwrap();
+        let mut duplicate = s.members[0].clone();
+        duplicate.uid = None;
+        s.members.push(duplicate);
+        assert!(save_at(&path, &s).is_err());
+        assert_eq!(fs::read(&path).unwrap(), PAID);
+        assert!(!path.with_extension("bak").exists());
+        fs::write(&path, b"broken").unwrap();
+        fs::write(path.with_extension("bak"), serde_json::to_vec(&s).unwrap()).unwrap();
+        assert!(startup_at(path.clone()).is_err());
+        assert_eq!(fs::read(path).unwrap(), b"broken");
+    }
+
+    #[test]
+    fn locked_primary_preserves_distinct_backup_then_retry_rotates_once() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.json");
+        let backup = path.with_extension("bak");
+        fs::write(&path, PAID).unwrap();
+        let older = include_bytes!("../tests/fixtures/format-2.json");
+        fs::write(&backup, older).unwrap();
+        let mut draft = decode(PAID).unwrap();
+        draft.members[0].name = "重试保留草稿".into();
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        assert!(save_at(&path, &draft).is_err());
+        assert_eq!(fs::read(&path).unwrap(), PAID);
+        assert_eq!(fs::read(&backup).unwrap(), older);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        drop(lock);
+        save_at(&path, &draft).unwrap();
+        save_at(&path, &draft).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), PAID);
+        assert_eq!(
+            decode(&fs::read(path).unwrap()).unwrap().members[0].name,
+            "重试保留草稿"
+        );
+    }
 
     #[test]
     fn upgrade_preview_profiles_preserves_previous_bytes_and_receipts() {

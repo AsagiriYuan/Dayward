@@ -311,3 +311,18 @@ fn reject_broken_unknown_and_inconsistent_files() {
     assert!(backup.validate().is_err());
     assert!(!main.exists());
 }
+
+#[test]
+fn reject_replacement_before_preview_even_if_it_is_valid_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("members.json");
+    let file = dir.path().join("source.json");
+    let original = example();
+    store::save_at(&main, &original).unwrap();
+    export(&original, &file).unwrap();
+    let external = include_bytes!("../../tests/fixtures/format-3.json");
+    fs::write(&main, external).unwrap();
+    assert!(Preview::load(file, &original, &main).is_err());
+    assert_eq!(fs::read(&main).unwrap(), external);
+    assert!(!dir.path().join("backups").exists());
+}

@@ -1,0 +1,15 @@
+{
+  "version": 3,
+  "members": [{
+    "id": 42, "uid": "0e3a8c56-10f8-4be9-8a4e-5a1c9074b202",
+    "name": "本地测试订阅", "icon": "bilibili", "pinned": true,
+    "start": "2028-01-31", "end": "2028-02-29",
+    "period": {"amount": 1, "unit": "month"}, "reminded_days": [7],
+    "payments": {
+      "prior": [["bc99fa81-188d-43b9-bff2-dd2cc82b41fc", 1890], ["6fa7d9a9-ad68-4276-9040-16b5dfde0d78", 0]],
+      "current": ["3758ddda-b16c-44d2-8baa-74f9dc624c22", 999]
+    }
+  }],
+  "desktop_position": {"x": -120, "y": 65, "right": false, "bottom": true},
+  "reminders": {"enabled": true, "days": [false, true, true], "quiet": 1}
+}

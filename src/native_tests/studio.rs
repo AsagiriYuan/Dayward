@@ -238,6 +238,20 @@ fn verify_dates(ui: &Board) -> Result<(), &'static str> {
     if ui.get_end() != parts(today()) {
         return Err("today shortcut failed");
     }
+    let file = store::path().unwrap();
+    let external = include_bytes!("../../tests/fixtures/format-3.json");
+    std::fs::write(&file, external).unwrap();
+    ui.invoke_commit();
+    if !ui.get_editing()
+        || ui.get_member_name() != "周期边界"
+        || !ui.get_message().contains("主存档已更改")
+        || std::fs::read(&file).unwrap() != external
+        || ui.get_all_rows().row_count() != 6
+    {
+        return Err("stale save overwrote external changes or lost draft");
+    }
+    save_billing_shot(ui, "disk-conflict");
+    std::fs::write(&file, &before).unwrap();
     board_click(ui, 473., 528.);
     if !ui.get_discarding() {
         return Err("dirty cancel skipped confirmation");
