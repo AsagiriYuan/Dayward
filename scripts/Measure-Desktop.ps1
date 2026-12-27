@@ -5,15 +5,24 @@ param(
     [ValidateRange(1,3600)][int]$WarmupSeconds = 60,
     [ValidateRange(1,3600)][int]$SampleSeconds = 300,
     [switch]$BoardOnly,
+    [switch]$TrayOnly,
+    [switch]$Isolated,
     [switch]$Acrylic,
     [switch]$QuietLogin,
     [string]$OutputPath
 )
 
 $ErrorActionPreference = 'Stop'
-if ($BoardOnly -and ($Acrylic -or $QuietLogin)) { throw 'Acrylic and quiet login require desktop cards.' }
+if ($TrayOnly -and ($BoardOnly -or $Acrylic)) { throw 'TrayOnly has no visible surfaces.' }
+if ($TrayOnly) { $QuietLogin = $true }
+if ($BoardOnly -and $QuietLogin) { throw 'BoardOnly requires a visible launch.' }
+$cards = -not ($BoardOnly -or $TrayOnly)
+if ($Isolated) {
+    if ($PSBoundParameters.ContainsKey('Executable')) { throw 'Use New-BenchmarkBuild.ps1 for isolated runs.' }
+    $Executable = "$PSScriptRoot/../target/release/dayward-bench.exe"
+}
 $exe = (Resolve-Path -LiteralPath $Executable).Path
-if (Get-Process -Name 'dayward*' -ErrorAction SilentlyContinue) {
+if (-not $Isolated -and (Get-Process -Name 'dayward*' -ErrorAction SilentlyContinue)) {
     throw 'Close other Dayward instances before starting this isolated benchmark.'
 }
 
@@ -54,6 +63,30 @@ namespace DaywardBenchmark {
             return quiet;
         }
         [DllImport("dwmapi")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IconId { public uint size; public IntPtr hwnd; public uint id; public Guid guid; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int left, top, right, bottom; }
+        [DllImport("shell32")] private static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect bounds);
+        private static IntPtr TrayWindow(int pid, bool isolated) {
+            string title = isolated ? $"Dayward.Bench.{pid}.Tray" : "Dayward.MemberStore.Tray";
+            var hwnd = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "STATIC", title);
+            GetWindowThreadProcessId(hwnd, out uint owner);
+            return owner == (uint)pid ? hwnd : IntPtr.Zero;
+        }
+        public static bool RequestExit(int pid, bool isolated) {
+            var hwnd = TrayWindow(pid, isolated);
+            // WM_COMMAND, same id as Exit in the tray menu.
+            return hwnd != IntPtr.Zero && PostMessageW(hwnd, 0x0111, (IntPtr)3, IntPtr.Zero);
+        }
+        public static bool HasTray(int pid, bool isolated) {
+            var hwnd = TrayWindow(pid, isolated);
+            var id = new IconId { size = (uint)Marshal.SizeOf<IconId>(), hwnd = hwnd, id = 1 };
+            return hwnd != IntPtr.Zero && Shell_NotifyIconGetRect(ref id, out _) >= 0;
+        }
+        public static bool BoardAcrylic(IntPtr hwnd) {
+            return DwmGetWindowAttribute(hwnd, 38, out int backdrop, sizeof(int)) == 0 && backdrop == 3;
+        }
         public static bool HasVisibleDesktopCard(int pid, bool acrylic) {
             bool found = false;
             EnumWindows((top, _) => {
@@ -100,9 +133,9 @@ try {
     @{
         version = 1
         appearance = 0
-        desktop_enabled = -not $BoardOnly
-        prefer_acrylic_board = $false
-        prefer_acrylic_desktop = [bool]$Acrylic
+        desktop_enabled = $cards
+        prefer_acrylic_board = $BoardOnly -and $Acrylic
+        prefer_acrylic_desktop = $cards -and $Acrylic
         members = @(foreach ($index in 1..3) {
             @{
                 id = $index; name = "性能测试会员 $index"; pinned = $true
@@ -113,24 +146,30 @@ try {
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $data 'members.json') -Encoding utf8NoBOM
 
     $launch = @{ FilePath = $exe; WindowStyle = 'Hidden'; Environment = @{ LOCALAPPDATA = $profile }; PassThru = $true }
+    if ($Isolated) { $launch.Environment.DAYWARD_BENCH_PROFILE = $profile }
     if ($QuietLogin) { $launch.ArgumentList = @('--login', '--quiet') }
+    $build = (Get-FileHash -LiteralPath $exe).Hash
     $launchClock = [Diagnostics.Stopwatch]::StartNew()
     $app = Start-Process @launch
     $firstWindowMs = $null
     $boardWindow = [IntPtr]::Zero
+    function Test-QuietTarget {
+        if ($TrayOnly) { return [DaywardBenchmark.Windows]::HasTray($app.Id, [bool]$Isolated) }
+        return [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)
+    }
     if ($QuietLogin) {
         # Include startup in the focus check, before the performance warm-up.
         for ($i = 0; $i -lt 60; $i++) {
             if ($app.HasExited -or -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) {
                 throw 'Quiet launch exited, took focus or opened an unexpected window.'
             }
-            if ($null -eq $firstWindowMs -and [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)) {
+            if ($null -eq $firstWindowMs -and (Test-QuietTarget)) {
                 $firstWindowMs = $launchClock.ElapsedMilliseconds
             }
             Start-Sleep -Milliseconds 50
         }
-        if (-not [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic)) {
-            throw 'Quiet launch did not restore the expected card material.'
+        if (-not (Test-QuietTarget)) {
+            throw 'Quiet launch did not restore the expected tray or card.'
         }
     } else {
         Wait-For { $app.Refresh(); -not $app.HasExited -and $app.MainWindowTitle -like '循日*' } 'The membership board did not open.'
@@ -151,6 +190,8 @@ try {
         } 'Expected a visible deck with the board closed.'
     }
     $scenario = if ($BoardOnly) { 'Board' } elseif ($Acrylic) { 'Acrylic' } else { 'Desktop' }
+    if ($BoardOnly -and $Acrylic) { $scenario = 'BoardAcrylic' }
+    if ($TrayOnly) { $scenario = 'Tray' }
     if ($QuietLogin) { $scenario = "Quiet$scenario" }
     Write-Host "$scenario confirmed, warming up for $WarmupSeconds seconds."
     Start-Sleep -Seconds $WarmupSeconds
@@ -160,9 +201,13 @@ try {
     $samples = [System.Collections.Generic.List[object]]::new()
     while ($true) {
         $app.Refresh()
-        if ($app.HasExited -or [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -ne [bool]$BoardOnly -or
+        if ($app.HasExited -or ($BoardOnly -and $app.MainWindowHandle -ne $boardWindow) -or
+            [DaywardBenchmark.Windows]::IsWindowVisible($boardWindow) -ne [bool]$BoardOnly -or
             ($QuietLogin -and -not [DaywardBenchmark.Windows]::QuietSession($app.Id)) -or
-            [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) -eq [bool]$BoardOnly) {
+            ($TrayOnly -and -not (Test-QuietTarget)) -or
+            ($BoardOnly -and [DaywardBenchmark.Windows]::BoardAcrylic($boardWindow) -ne [bool]$Acrylic) -or
+            [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, [bool]$Acrylic) -ne $cards -or
+            [DaywardBenchmark.Windows]::HasVisibleDesktopCard($app.Id, -not $Acrylic)) {
             throw "Unexpected window state during $scenario measurement."
         }
         $gdi = [DaywardBenchmark.Windows]::GetGuiResources($app.Handle, 0)
@@ -196,7 +241,7 @@ try {
     $memory = $samples | Measure-Object -Property PrivateBytes -Maximum
     $result = [ordered]@{
         Time = [DateTimeOffset]::Now.ToString('o')
-        Build = (Get-FileHash -LiteralPath $exe).Hash
+        Build = $build
         OS = $os.Caption
         OSBuild = $os.BuildNumber
         CPU = $cpu.Name
@@ -205,23 +250,29 @@ try {
         Scenario = $scenario
         FirstWindowMs = $firstWindowMs
         CPUTimeMs = [Math]::Round($cpuSeconds * 1000, 3)
-        Cards = if ($BoardOnly) { 0 } else { 3 }
+        HandleDelta = $samples[-1].Handles - $samples[0].Handles
+        GdiDelta = $samples[-1].GdiObjects - $samples[0].GdiObjects
+        UserDelta = $samples[-1].UserObjects - $samples[0].UserObjects
+        Isolated = [bool]$Isolated
+        Cards = if (-not $cards) { 0 } else { 3 }
         WarmupSeconds = $WarmupSeconds
         SampleSeconds = [Math]::Round($elapsed, 2)
         PrivateMemoryAverageMB = [Math]::Round($averageBytes / 1e6, 2)
         PrivateMemoryPeakMB = [Math]::Round($memory.Maximum / 1e6, 2)
         CPUPercentOfMachine = [Math]::Round($cpuPercent, 4)
         Samples = $samples
-        MemoryTargetPassed = if (-not $BoardOnly) { $memory.Maximum -le 20000000 }
-        CPUTargetPassed = if (-not $BoardOnly) { $cpuPercent -le 0.1 }
+        MemoryTargetPassed = if ($cards) { $memory.Maximum -le 20000000 } elseif ($BoardOnly -and -not $Acrylic) { $memory.Maximum -le 60000000 }
+        CPUTargetPassed = if ($cards) { $cpuPercent -le 0.1 } elseif ($BoardOnly -and -not $Acrylic) { $cpuPercent -le 0.2 }
     }
     if ($OutputPath) { $result | ConvertTo-Json | Set-Content -LiteralPath $OutputPath -Encoding utf8NoBOM }
     [pscustomobject]$result
 }
 finally {
     if ($app -and -not $app.HasExited) {
-        Stop-Process -InputObject $app
-        $app.WaitForExit()
+        if (-not [DaywardBenchmark.Windows]::RequestExit($app.Id, [bool]$Isolated) -or -not $app.WaitForExit(2000)) {
+            if (-not $app.HasExited) { Stop-Process -InputObject $app }
+            $app.WaitForExit()
+        }
     }
     foreach ($file in @('members.json','members.bak')) {
         $candidate = Join-Path $data $file

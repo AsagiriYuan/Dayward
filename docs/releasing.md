@@ -70,20 +70,26 @@ try {
 }
 ```
 
-测试使用临时存档，运行前退出其他循日实例。脚本分别检查主窗口和桌面卡是否可见。纯色和 Acrylic 三卡模式使用 60 秒预热和 300 秒采样，主窗口作一分钟对照。Acrylic 测试要求检测到独立的非激活弹窗，回退到纯色时停止。CPU 按逻辑处理器总数归一化，内存采用十进制 MB。
+### 空闲资源测量
+
+使用 PowerShell 7。默认脚本测量正式 Release，要求先退出所有循日实例。日常实例需要继续运行时，可在源代码副本中构建隔离版。它使用独立的进程互斥量、托盘接收窗口和登录配置路径，启动时检查临时数据目录。两种方式都使用三条模拟订阅。隔离版不应作为发行包。
 
 ```powershell
-./scripts/Measure-Desktop.ps1 -OutputPath target/desktop.json
-./scripts/Measure-Desktop.ps1 -Acrylic -OutputPath target/glass.json
-./scripts/Measure-Desktop.ps1 -BoardOnly -WarmupSeconds 10 -SampleSeconds 60 -OutputPath target/board.json
+./scripts/New-BenchmarkBuild.ps1
+$bench = @{ Isolated = $true }
+./scripts/Measure-Desktop.ps1 @bench -BoardOnly -OutputPath target/board.json
+./scripts/Measure-Desktop.ps1 @bench -BoardOnly -Acrylic -OutputPath target/board-acrylic.json
+./scripts/Measure-Desktop.ps1 @bench -OutputPath target/cards.json
+./scripts/Measure-Desktop.ps1 @bench -Acrylic -OutputPath target/cards-acrylic.json
+./scripts/Measure-Desktop.ps1 @bench -QuietLogin -OutputPath target/quiet-cards.json
+./scripts/Measure-Desktop.ps1 @bench -QuietLogin -Acrylic -OutputPath target/quiet-acrylic.json
+./scripts/Measure-Desktop.ps1 @bench -TrayOnly -OutputPath target/tray.json
 ```
 
-使用 `-QuietLogin` 可通过 `--login --quiet` 直接启动三张卡，不打开看板，也不登记启动项。启动时每隔约 50 毫秒检查一次，共 60 次。若循日取得前台焦点，或出现可激活、置顶的可见顶层窗口，脚本报告失败。预热后随内存采样复查。该检查不能排除采样间隙发生的短暂切换。
+正式构建复验时跳过第一行并将 `$bench` 设为 `@{}`。每次预热 60 秒，采样 300 秒，约每 5 秒记录一次。不要在测量期间操作测试窗口。比较数据时保留 JSON 里的构建哈希、设备信息和原始样本。峰值是采样点的最大值，内存使用十进制 MB，CPU 按逻辑处理器总数归一化。CPU 时间无增量时报告为未检出。首次发现窗口、图标的延迟仅供定位启动问题，不能等同于首次可交互时间。
 
-```powershell
-./scripts/Measure-Desktop.ps1 -QuietLogin -WarmupSeconds 10 -SampleSeconds 60
-./scripts/Measure-Desktop.ps1 -QuietLogin -Acrylic -WarmupSeconds 10 -SampleSeconds 60
-```
+- 默认先打开主窗，确认三卡挂载后关闭主窗。`-QuietLogin` 直接从静默登录路径启动三卡，`-TrayOnly` 仅显示托盘图标。两者都不登记登录启动项。启动时约每 50 毫秒检查一次前台及顶层窗口，共 60 次。预热后随采样复查，不能排除采样间隙的短暂切换。
+- `-BoardOnly` 单测主窗。`-Acrylic` 校验对应窗口的系统材质，发生回退即终止。托盘使用 Shell 图标查询，桌面卡使用窗口归属和挂载状态检查。正式版的默认脚本禁止与其他循日实例混跑。
 
 ## 发布步骤
 
