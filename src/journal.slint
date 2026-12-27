@@ -1,4 +1,4 @@
-import { Theme,Action } from "controls.slint";
+import { Theme } from "controls.slint";
 export struct CalendarCell {label:string, date:string, today:bool, marked:bool, soon:bool}
 
 component Tap inherits Rectangle {
@@ -85,13 +85,30 @@ export component Sidebar inherits Rectangle {
           : "M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4M12 17V21M8 21H16";
         clicked=>{root.navigate(i);}
     }
-    if !root.compact && root.height>=507px: Rectangle {
+    private property <bool> calendar-open;
+    private property <float> calendar-phase:root.calendar-open ? 1 : 0;
+    animate calendar-phase {duration:Theme.reduce-motion ? 0ms : 175ms;easing:ease-out;}
+    private property <bool> can-show:!root.compact && root.height>=507px && root.section==0;
+    if root.can-show && !root.calendar-open:Link {
+        x:root.gap;y:parent.height - 110px;width:parent.width - 2*self.x;height:40px;
+        label:"到期月历";
+        glyph:"M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5M3 10H21M8 3V7M16 3V7M7 14H10M13 14H16";
+        Path {x:parent.width - 22px;y:18px;width:10px;height:6px;commands:"M0 5L5 0L10 5";stroke:Theme.muted;stroke-width:1.4px;}
+        clicked=>{root.calendar-open=true;}
+    }
+    if root.can-show && root.calendar-open: Rectangle {
+        opacity:root.calendar-phase;
         x:root.gap;y:max(root.height - 320px,root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px));
         width:parent.width - 2*self.x;height:parent.height - self.y - 64px;
         private property <length> cell-h:min(31px,(self.height - 55px)/6);
-        Tap {x:0;y:0;width:parent.width - 53px; height:28px;label:root.month+"，回到本月";
+        Tap {x:0;y:0;width:parent.width - 78px; height:28px;label:root.month+"，回到本月";
             Text {x:5px;text:root.month;font-size:13px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
             clicked=>{root.turn(0);}
+        }
+        Tap {
+            x:parent.width - 78px;y:0;width:26px;height:28px;label:"收起月历";
+            Path {x:8px;y:11px;width:10px;height:6px;commands:"M0 1L5 6L10 1";stroke:Theme.muted;stroke-width:1.4px;}
+            clicked=>{root.calendar-open=false;}
         }
         for dir[i] in [-1,1]:Tap {
             y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";

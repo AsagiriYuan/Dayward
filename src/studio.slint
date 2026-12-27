@@ -4,6 +4,8 @@ import { Theme, Action, Tabs, MemberMark, Row } from "controls.slint";
 component ProgressRing inherits Rectangle {
     in property <Row> item;
     in property <float> reveal;
+    out property <bool> inspecting:inspect.has-hover && root.item.fraction>=0;
+    inspect:=TouchArea {}
     private property <float> ratio: max(0,root.item.fraction);
     animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
     private property <float> arc: min(0.9999,root.ratio * root.reveal);
@@ -41,29 +43,26 @@ component SubscriptionRow inherits Rectangle {
     changed restore-focus=>{if root.restore-focus {keys.focus();}}
     height:74px;
     border-radius:13px;
-    background:root.selected ? Theme.highlight : touch.has-hover ? Theme.soft : transparent;
+    background:root.selected ? Theme.selected : touch.has-hover ? Theme.soft : transparent;
     border-width:keys.has-focus ? 2px : 0px;
     border-color:Theme.accent;
     accessible-role:button;
-    accessible-label:root.item.label + " " + root.item.remaining;
+    accessible-label:root.item.label + " " + root.item.remaining + " " + root.item.date;
     accessible-action-default=>{root.pick();}
-    private property <color> ink:root.selected ? Theme.highlight-ink : Theme.ink;
-    private property <color> secondary:root.selected ? Theme.highlight-ink : Theme.muted;
-    MemberMark {x:12px;y:16px;side:42px;height:42px;badge:root.item.badge;}
-    Text { x:66px;y:13px;width:parent.width - 174px;height:24px;color:root.ink;
-        font-size:15px;font-weight:600;overflow:elide;text:root.item.label; }
-    Text { x:66px;y:39px;width:parent.width - 158px;height:21px;color:root.secondary;
-        font-size:12px;overflow:elide;text:root.item.days<0 && !root.item.expired ? root.item.progress-note : root.item.calendar + " 到期"; }
+    animate background {duration:Theme.reduce-motion ? 0ms : 140ms;easing:ease-out;}
+    MemberMark {x:12px;y:18px;side:38px;height:38px;badge:root.item.badge;}
+    Text {x:62px;width:parent.width - 166px;color:Theme.ink;vertical-alignment:center;
+        font-size:15px;font-weight:root.selected ? 600 : 500;overflow:elide;text:root.item.label;}
     Text { x:parent.width - 111px;y:root.item.fraction>=0 ? 14px : 22px;width:98px;height:30px;
         text:root.item.days>0 ? root.item.days + " 天" : root.item.remaining;
-        font-weight:600;font-size:root.item.days>0 && root.item.days<1000 ? 19px : 13px;
-        horizontal-alignment:right;color:root.item.soon && !root.selected ? Theme.warn : root.ink;
+        font-weight:600;font-size:root.item.days>0 && root.item.days<1000 ? 16px : 13px;
+        horizontal-alignment:right;color:root.item.soon ? Theme.warn : Theme.ink;
     }
     if root.item.fraction>=0: Rectangle {
         x:parent.width - 70px;y:51px;width:56px;height:4px;border-radius:2px;
-        background:root.selected ? root.ink.with-alpha(0.28) : Theme.line;
+        background:root.selected ? Theme.accent.with-alpha(0.15) : Theme.line;
         Rectangle {x:0px;width:parent.width*root.item.fraction*root.reveal;border-radius:2px;
-            background:root.selected ? root.ink : root.item.soon ? #ff9500 : Theme.accent;}
+            background:root.item.soon ? #ff9500 : Theme.accent;}
     }
     keys:=FocusScope {
         key-pressed(e)=>{
@@ -161,7 +160,7 @@ export component Studio inherits Rectangle {
             HorizontalLayout {
                 height:36px;
                 if root.single:Action {width:58px;label:"返回";clicked=>{root.opened=false;}}
-                Text {text:"订阅详情";font-size:14px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
+                Rectangle {horizontal-stretch:1;}
                 Action {width:62px;label:"编辑";clicked=>{root.edit();}}
             }
             Rectangle {
@@ -176,7 +175,7 @@ export component Studio inherits Rectangle {
                     horizontal-alignment:root.tight ? left : center;text:root.detail.label;overflow:elide;}
                 Text {x:root.tight ? 85px : 0px;width:parent.width - self.x;y:root.tight ? 42px : ring.y + 175px;height:24px;
                     font-size:14px;color:Theme.muted;horizontal-alignment:root.tight ? left : center;
-                    text:root.detail.remaining + (root.detail.fraction>=0 ? "  ·  剩余 " + root.detail.percent + "%" : "");}
+                    text:ring.inspecting ? "剩余 "+root.detail.percent+"%" : root.detail.remaining;}
             }
             Rectangle {
                 height:root.tight ? 144px : 204px;border-radius:17px;background:Theme.surface;

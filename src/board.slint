@@ -1,4 +1,4 @@
-import { Switch, Caption, Group, Divider, Hint, MaterialSelector } from "preferences.slint";
+import { Switch, PreferenceLink, Group, Divider, Hint, MaterialSelector } from "preferences.slint";
 import { Button, LineEdit, CheckBox, ScrollView, Palette, Slider } from "std-widgets.slint";
 import { Studio } from "studio.slint";
 import { Row, Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
@@ -256,7 +256,6 @@ component PinRow inherits Rectangle {
         MemberMark { badge:item.badge; side:30px; }
         Text {text:item.label; font-size:14px; font-weight:550; overflow:elide; horizontal-stretch:1;
             color:root.available ? Theme.ink : Theme.muted; vertical-alignment:center;}
-        Text {text:item.remaining; font-size:13px; color:item.soon ? Theme.warn : Theme.muted; vertical-alignment:center;}
         VerticalLayout {
             width:18px; alignment:LayoutAlignment.center;
             Rectangle {
@@ -292,6 +291,9 @@ export component Board inherits Window {
  changed desktop-view => { if !root.desktop-view { root.style-view=false; } }
  in property <string> build-version;
  in-out property <bool> settings-view;
+ // General preferences: overview, backgrounds, startup, about.
+ in-out property <int> preference-page;
+
  in-out property <bool> reminder-view;
  in-out property <bool> backup-view;
  in-out property <bool> importing;
@@ -315,6 +317,7 @@ export component Board inherits Window {
  callback save-login();
  callback startup-apps();
  changed settings-view => {
+     root.preference-page=0;
      if root.settings-view { root.read-login(); } else { root.reminder-view=false; root.backup-view=false; }
  }
  in-out property <bool> reminders-enabled;
@@ -540,7 +543,7 @@ export component Board inherits Window {
  }
  changed section => {root.receipt="";root.focus-source=-1;root.bill-source=-1;}
  private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
-     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view ? 1 : 0)
+     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view || root.preference-page!=0 ? 1 : 0)
      : root.desktop-view ? (root.style-view ? 1 : 0) : 0;
  private property <float> section-slide:root.section;
  private property <float> depth-slide:root.depth;
@@ -573,6 +576,7 @@ export component Board inherits Window {
            else {root.cancel-editor();}
            root.message="";
        } else if root.importing { root.cancel-import(); }
+       else if root.settings-view && root.preference-page!=0 { root.preference-page=0; }
        else if root.settings-view && (root.backup-view || root.reminder-view) { root.backup-view=false; root.reminder-view=false; }
        else if root.style-view { root.style-view=false; }
        else if root.settings-view || root.desktop-view { root.settings-view=false; root.desktop-view=false; }
@@ -653,7 +657,7 @@ export component Board inherits Window {
        if root.settings-view: Tabs {
            width:294px;subtle:true;labels:["通用","到期提醒","备份与恢复"];
            active:root.backup-view ? 2 : root.reminder-view ? 1 : 0;
-           choose(i)=>{root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
+           choose(i)=>{root.preference-page=0;root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
        }
    }
    if (root.section==1 && root.spending-rows.length==0) ||
@@ -712,8 +716,7 @@ export component Board inherits Window {
                HorizontalLayout {
                    height:36px; spacing:12px;
                    Switch { text:"紧凑布局"; checked <=> Deck.compact; toggled=>{ root.save-style(false); } }
-                   Text { text:Deck.compact ? "名称与倒计时并排" : "突出剩余天数"; color:Theme.muted;
-                       vertical-alignment:center; font-size:12px; horizontal-stretch:1; }
+                   Rectangle {horizontal-stretch:1;}
                    Action { width:108px; label:"恢复默认样式"; clicked=>{ root.reset-style(); } }
                }
            }
@@ -747,17 +750,14 @@ export component Board inherits Window {
            }
        }
        Group {
+           height:58px;
            HorizontalLayout {
                height:40px; spacing:12px;
                Switch {
                    text:"锁定位置"; checked <=> root.desktop-locked;
                    toggled => { root.lock-desktop(self.checked); }
                }
-               Text {
-                   text:root.desktop-locked ? "轻点桌面卡打开看板" : "拖动桌面卡，靠近边缘自动吸附";
-                   color:Theme.muted; font-size:12px; vertical-alignment:center;
-                   wrap:word-wrap; horizontal-stretch:1;
-               }
+               Rectangle {horizontal-stretch:1;}
                Action { width:104px; label:"恢复右上角"; clicked=>{ root.reset-position(); } }
            }
        }
@@ -891,8 +891,14 @@ export component Board inherits Window {
        vertical-stretch:1;
        VerticalLayout {
            padding-right:8px; spacing:10px; alignment:LayoutAlignment.start;
-           Caption {text:"外观";}
-           Group {
+           if root.preference-page>0: HorizontalLayout {
+               height:36px;
+               Action {width:84px;label:"‹  通用";clicked=>{root.preference-page=0;}}
+               Text {text:root.preference-page==1 ? "背景与材质" : root.preference-page==2 ? "启动" : "关于循日";
+                   font-size:16px;font-weight:600;color:Theme.ink;horizontal-alignment:center;vertical-alignment:center;horizontal-stretch:1;}
+               Rectangle {width:84px;}
+           }
+           if root.preference-page==0:Group {
                HorizontalLayout {
                    height:40px; spacing:6px;
                    Text {text:"主题";vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
@@ -901,30 +907,28 @@ export component Board inherits Window {
                }
                if root.appearance==3: Hint {text:"每天 07:00 切换为浅色，19:00 切换为深色。";}
                Divider {}
-               Switch {text:"动态配色";note:"跟随 Windows 强调色";trailing:true;
-                   checked <=> root.dynamic-colors;toggled=>{root.appearance-changed();}}
+               Switch {text:"动态配色";trailing:true;checked <=> root.dynamic-colors;toggled=>{root.appearance-changed();}}
+           }
+           if root.preference-page==0:Group {
+               dense:true;
+               PreferenceLink {label:"背景与材质";glyph:"M3 6Q3 4 5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18ZM3 16L9 10L15 16L18 13L21 16M16 7A1.5 1.5 0 1 1 16 10A1.5 1.5 0 1 1 16 7";open=>{root.preference-page=1;}}
                Divider {}
-               MaterialSelector {label:"主窗背景";material <=> root.board-material;selected=>{root.appearance-changed();}}
-               if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active: Hint {
+               PreferenceLink {label:"启动";glyph:"M12 2V12M7 5A9 9 0 1 0 17 5";open=>{root.preference-page=2;}}
+               Divider {}
+               PreferenceLink {label:"关于循日";glyph:"M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2M12 7V9M10 12H12V17M10 17H14";open=>{root.preference-page=3;}}
+           }
+           if root.preference-page==1: Group {
+               MaterialSelector {label:"主窗口";material <=> root.board-material;selected=>{root.appearance-changed();}}
+               if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active:Hint {
                    text:"系统 Acrylic 暂不可用，主窗口已使用壁纸磨砂。";
                }
-           }
-           Caption {text:"桌面组件";}
-           Group {
-               HorizontalLayout {
-                   height:36px;
-                   Text {text:root.desktop-count==0 ? "尚未选择订阅" : "已选 "+root.desktop-count+" 张卡片";
-                       color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;}
-                   Action {width:110px;label:"管理桌面卡";clicked=>{root.navigate(2);}}
-               }
                Divider {}
-               MaterialSelector {label:"卡片背景";material <=> root.desktop-material;selected=>{root.appearance-changed();}}
+               MaterialSelector {label:"桌面卡";material <=> root.desktop-material;selected=>{root.appearance-changed();}}
                if root.desktop-visible && root.desktop-material==1 && !root.desktop-acrylic-active: Hint {
                    text:"系统 Acrylic 暂不可用，桌面卡已使用纯色。";
                }
            }
-           if root.wallpaper-glass: Caption {text:"壁纸磨砂";}
-           if root.wallpaper-glass: Group {
+           if root.preference-page==1 && root.wallpaper-glass: Group {
                Switch {text:"实时跟随 Wallpaper Engine";trailing:true;
                    checked <=> root.live-wallpaper;toggled=>{root.appearance-changed();}}
                if root.live-wallpaper: Hint {text:root.live-wallpaper-status;}
@@ -936,8 +940,7 @@ export component Board inherits Window {
                    Action {width:108px;label:"选择壁纸截图";clicked=>{root.choose-wallpaper();}}
                }
            }
-           Caption {text:"启动";}
-           Group {
+           if root.preference-page==2:Group {
                Switch {text:"登录 Windows 时启动循日";trailing:true;checked <=> root.login-enabled;
                    enabled:!root.login-blocked;toggled=>{root.save-login();}}
                Divider {}
@@ -951,8 +954,7 @@ export component Board inherits Window {
                    Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
                }
            }
-           Caption {text:"关于";}
-           Group {
+           if root.preference-page==3:Group {
                HorizontalLayout {
                    height:46px;spacing:12px;
                    Image {width:32px;source:root.icon;image-fit:contain;}

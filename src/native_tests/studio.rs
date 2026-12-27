@@ -42,8 +42,21 @@ pub(super) fn start(ui: &Board, card: Card) {
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
     slint::Timer::single_shot(Duration::from_millis(900), move || {
         save_billing_shot(&ui, "studio-light");
-        capture_preferences(&ui, "light");
         ui.global::<Theme>().set_reduce_motion(true);
+        capture_preferences(&ui, "light");
+        ui.set_desktop_view(true);
+        board_click(&ui, 490., 410.);
+        if !ui.get_all_rows().row_data(5).unwrap().pinned || ui.get_desktop_count() != 2 {
+            return abort_probe("widget footer clipped the sixth subscription".into());
+        }
+        board_click(&ui, 490., 410.);
+        if ui.get_desktop_count() != 1 {
+            return abort_probe("widget row did not toggle back".into());
+        }
+        ui.set_desktop_view(false);
+        board_click(&ui, 88., 670.);
+        save_billing_shot(&ui, "calendar");
+        board_click(&ui, 134., 454.);
         ui.set_spending_open(true);
         save_billing_shot(&ui, "ledger");
         board_click(&ui, 510., 597.);
@@ -245,6 +258,11 @@ fn capture_preferences(ui: &Board, suffix: &str) {
     let snap = |name: &str| save_billing_shot(ui, &format!("{name}-{suffix}"));
     ui.set_settings_view(true);
     snap("preferences");
+    for (page, name) in [(1, "materials"), (2, "startup"), (3, "about")] {
+        ui.set_preference_page(page);
+        snap(name);
+    }
+    ui.set_preference_page(0);
     ui.set_reminder_view(true);
     snap("notifications");
     ui.set_reminders_enabled(true);

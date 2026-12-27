@@ -993,6 +993,7 @@ fn verify_renewal(ui: &Board, card: &Card) {
     let saved = store::load().unwrap().members.remove(0);
     assert_eq!(saved.start, Some(now));
     assert_eq!(saved.payments.amount(), "29.89");
+    board_click(ui, 77., 481.); // Expand the on-demand calendar.
     // Navigate to the actual due month, including a possible year boundary.
     for _ in 0..2 {
         if ui.get_calendar_cells().iter().any(|cell| cell.marked) {
@@ -1251,35 +1252,44 @@ fn verify_style_resize(ui: Board, card: Card) {
         assert!(ui.get_settings_view());
         let old_theme = ui.get_appearance();
         for (i, x) in [445., 527., 608., 690.].into_iter().enumerate() {
-            click(x, 125.);
+            click(x, 93.);
             assert_eq!(store::load().unwrap().appearance, i as i32);
         }
-        click(445. + old_theme as f32 * 82., 125.);
-        assert_eq!(ui.get_appearance(), old_theme);
-        click(445., 125.);
+        click(445., 93.);
+        click(315., 207.);
+        assert_eq!(ui.get_preference_page(), 1);
         let material = ui.get_board_material();
+        let deck_material = ui.get_desktop_material();
         for (i, x) in [514., 601., 688.].into_iter().enumerate() {
-            click(x, 221.);
+            click(x, 139.);
             assert_eq!(board_material(&store::load().unwrap()), i as i32);
         }
-        click(514. + material as f32 * 87., 221.);
-        assert_eq!(ui.get_board_material(), material);
-        // Collapse wallpaper-specific rows before targeting startup controls.
-        let deck_material = ui.get_desktop_material();
-        click(514., 221.);
-        click(514., 362.);
+        click(514., 139.);
+        click(514., 184.);
         assert_eq!((ui.get_board_material(), ui.get_desktop_material()), (0, 0));
+        click(514. + deck_material as f32 * 87., 184.);
+        click(514. + material as f32 * 87., 139.);
+        assert_eq!(
+            (ui.get_board_material(), ui.get_desktop_material()),
+            (material, deck_material)
+        );
+        click(263., 84.);
+        assert_eq!(ui.get_preference_page(), 0);
+        click(315., 252.);
+        assert_eq!(ui.get_preference_page(), 2);
         save_billing_shot(&ui, "startup-input");
-        click(712., 460.);
+        click(712., 140.);
         assert!(ui.get_login_enabled() && !ui.get_quiet_login());
-        click(712., 507.);
+        click(712., 187.);
         assert!(ui.get_quiet_login());
-        click(712., 460.);
+        click(712., 140.);
         assert!(!ui.get_login_enabled() && !ui.get_quiet_login());
-        click(514. + deck_material as f32 * 87., 362.);
-        click(514. + material as f32 * 87., 221.);
-        assert_eq!(ui.get_desktop_material(), deck_material);
-        click(445. + old_theme as f32 * 82., 125.);
+        click(263., 84.);
+        click(315., 297.);
+        assert_eq!(ui.get_preference_page(), 3);
+        click(263., 84.);
+        click(445. + old_theme as f32 * 82., 93.);
+        assert_eq!(ui.get_appearance(), old_theme);
         click(710., 38.);
         assert!(ui.get_backup_view());
         click(590., 38.);
