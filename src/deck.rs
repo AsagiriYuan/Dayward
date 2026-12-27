@@ -56,6 +56,14 @@ impl Cards {
         self.schedule(ui, 0, ui.get_desktop_visible());
     }
 
+    pub fn retry_tray(self: &Rc<Self>, ui: &Board) {
+        // An in-flight desktop repair already checks the tray. Never downgrade
+        // that repair or restart its backoff on repeated wake broadcasts.
+        if !self.recovery.running() {
+            self.schedule(ui, 0, false);
+        }
+    }
+
     fn schedule(self: &Rc<Self>, ui: &Board, attempt: usize, repair_card: bool) {
         const DELAYS_MS: [u64; 6] = [150, 350, 750, 1500, 3000, 5000];
         let target = Rc::downgrade(self);

@@ -677,6 +677,8 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         })
     };
     let clock_events = clock.clone();
+    let tray_failed = Rc::new(Cell::new(false));
+    let needs_retry = tray_failed.clone();
     let layout_timer = slint::Timer::default();
     let tray = tray::Tray::new(move |action| {
         let Some(ui) = weak.upgrade() else {
@@ -684,6 +686,17 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         };
         let card = cw.current();
         match action {
+            tray::Action::Resume => {
+                // Explorer may have lost our child HWND without TaskbarCreated.
+                if ui.get_desktop_visible() && !desktop::window_alive(card.window()) {
+                    cw.shell_changed(&ui);
+                }
+                sync_motion(&ui);
+                clock_events.changed();
+                if needs_retry.get() {
+                    cw.retry_tray(&ui);
+                }
+            }
             tray::Action::ClockChanged => {
                 sync_motion(&ui);
                 clock_events.changed();
@@ -755,6 +768,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 ui.get_reminders_enabled() || !ui.window().is_visible(),
             )
         });
+        tray_failed.set(!synced);
         if synced && ui.get_message() == TRAY_UNAVAILABLE {
             ui.set_message("".into());
         }

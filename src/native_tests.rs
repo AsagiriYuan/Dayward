@@ -1428,50 +1428,93 @@ fn verify_quiet(ui: &Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, data: 
         let ui = ui.unwrap();
         assert!(ui.get_started());
         assert!(!ui.window().is_visible());
-        let card = cards.current();
-        assert_eq!(card.window().is_visible(), expected);
-        assert_eq!(ui.get_reminders_enabled(), reminders);
-        assert!(tray.is_visible());
-        let origin = expected.then(|| deck_origin(&card));
-        let locked = ui.get_desktop_locked();
-        let size = card.window().size();
+        // No TaskbarCreated broadcast: the first post-resume tray registration
+        // fails. A quiet session must recover without activating the board.
         let original = std::fs::read(store::path().unwrap()).unwrap();
-        if expected && !reminders {
-            let hwnd = desktop::hwnd(card.window()).unwrap();
+        let before = cards.current();
+        let origin = expected.then(|| deck_origin(&before));
+        tray.remove_icon_for_test();
+        tray.fail_next_registration.set(true);
+        if expected && reminders {
+            let hwnd = desktop::hwnd(before.window()).unwrap();
             assert_ne!(unsafe { DestroyWindow(hwnd) }, 0);
-            assert!(!desktop::window_alive(card.window()));
         }
-        tray.simulate_taskbar(!reminders);
-        tray.simulate_taskbar(false);
+        tray.simulate_resume();
         slint::Timer::single_shot(Duration::from_millis(850), move || {
-            assert!(tray.is_visible() && !ui.window().is_visible());
-            assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), original);
-            let active = cards.current();
-            assert_eq!(active.window().is_visible(), expected);
-            if expected {
-                assert!(desktop::has_no_frame(active.window()));
-                assert_eq!(Some(deck_origin(&active)), origin);
-                assert_eq!(active.window().size(), size);
-                assert_eq!(ui.get_desktop_locked(), locked);
-                assert_eq!(active.get_items().row_count(), 1);
-                assert!(desktop::uses_alpha_edges(active.window()));
+            if tray.fail_next_registration.get() || !tray.is_visible() || ui.window().is_visible() {
+                return abort_probe(format!(
+                    "resume lost tray or revealed board: desktop={expected}, reminders={reminders}"
+                ));
             }
-            // The login command never opens a second instance or reveals the board.
-            run_with_launch(login::Launch::Login).unwrap();
-            assert!(!ui.window().is_visible());
-            run_with_launch(login::Launch::Manual).unwrap();
-            slint::Timer::single_shot(Duration::from_millis(240), move || {
-                assert!(ui.window().is_visible());
-                assert_eq!(tray.is_visible(), expected || reminders);
-                eprintln!(
-                    "Quiet login restored desktop={expected}, reminders={reminders}, manual launch reopened the board"
-                );
-                if expected && reminders {
-                    verify_mixed_dpi(ui, active, tray);
-                } else {
-                    tray.invoke(tray::Action::Exit);
-                }
-            });
+            let current = cards.current();
+            if current.window().is_visible() != expected
+                || (expected
+                    && (!desktop::window_alive(current.window())
+                        || Some(deck_origin(&current)) != origin
+                        || !desktop::has_no_frame(current.window())))
+            {
+                return abort_probe("resume did not restore desktop window".into());
+            }
+            if std::fs::read(store::path().unwrap()).unwrap() != original {
+                return abort_probe("resume modified membership data".into());
+            }
+            eprintln!("Resume without shell event: desktop={expected}, reminders={reminders}");
+            verify_quiet_shell(ui, cards, tray, expected, reminders);
+        });
+    });
+}
+
+fn verify_quiet_shell(
+    ui: Board,
+    cards: Rc<deck::Cards>,
+    tray: Rc<tray::Tray>,
+    expected: bool,
+    reminders: bool,
+) {
+    use std::time::Duration;
+    let card = cards.current();
+    assert_eq!(card.window().is_visible(), expected);
+    assert_eq!(ui.get_reminders_enabled(), reminders);
+    assert!(tray.is_visible());
+    let origin = expected.then(|| deck_origin(&card));
+    let locked = ui.get_desktop_locked();
+    let size = card.window().size();
+    let original = std::fs::read(store::path().unwrap()).unwrap();
+    if expected && !reminders {
+        let hwnd = desktop::hwnd(card.window()).unwrap();
+        assert_ne!(unsafe { DestroyWindow(hwnd) }, 0);
+        assert!(!desktop::window_alive(card.window()));
+    }
+    tray.simulate_taskbar(!reminders);
+    tray.simulate_taskbar(false);
+    slint::Timer::single_shot(Duration::from_millis(850), move || {
+        assert!(tray.is_visible() && !ui.window().is_visible());
+        assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), original);
+        let active = cards.current();
+        assert_eq!(active.window().is_visible(), expected);
+        if expected {
+            assert!(desktop::has_no_frame(active.window()));
+            assert_eq!(Some(deck_origin(&active)), origin);
+            assert_eq!(active.window().size(), size);
+            assert_eq!(ui.get_desktop_locked(), locked);
+            assert_eq!(active.get_items().row_count(), 1);
+            assert!(desktop::uses_alpha_edges(active.window()));
+        }
+        // The login command never opens a second instance or reveals the board.
+        run_with_launch(login::Launch::Login).unwrap();
+        assert!(!ui.window().is_visible());
+        run_with_launch(login::Launch::Manual).unwrap();
+        slint::Timer::single_shot(Duration::from_millis(240), move || {
+            assert!(ui.window().is_visible());
+            assert_eq!(tray.is_visible(), expected || reminders);
+            eprintln!(
+                "Quiet login restored desktop={expected}, reminders={reminders}, manual launch reopened the board"
+            );
+            if expected && reminders {
+                verify_mixed_dpi(ui, active, tray);
+            } else {
+                tray.invoke(tray::Action::Exit);
+            }
         });
     });
 }
@@ -2060,6 +2103,7 @@ fn native_flow() {
         saved.reminders.enabled = reminders;
         store::save(&saved).unwrap();
         run_with_launch(login::Launch::Quiet).unwrap();
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
     }
     test_dir.close().unwrap();
 }
