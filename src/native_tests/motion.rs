@@ -5,7 +5,6 @@ use std::{fs::File, io::Write, path::PathBuf, time::Duration};
 pub(super) fn seed() {
     let mut data = store::load().unwrap();
     data.appearance = 0;
-    data.frosted_board = false;
     for (i, (name, days)) in [
         ("夸克网盘", 9),
         ("哔哩哔哩大会员", 19),

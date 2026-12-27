@@ -101,8 +101,7 @@ try {
         version = 1
         appearance = 0
         desktop_enabled = -not $BoardOnly
-        frosted_board = $false
-        frosted_desktop = $false
+        prefer_acrylic_board = $false
         prefer_acrylic_desktop = [bool]$Acrylic
         members = @(foreach ($index in 1..3) {
             @{

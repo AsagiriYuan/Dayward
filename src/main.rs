@@ -9,7 +9,6 @@ mod desktop;
 mod domain;
 mod icons;
 mod journal;
-mod live_wallpaper;
 mod login;
 mod members;
 #[cfg(test)]
@@ -31,12 +30,12 @@ use std::{
 use store::{Period, Store, Unit, today};
 slint::slint! {
     #[edition = "1.19"]
-    import { Board, Card, Deck, WallpaperView, ImportRow } from "src/board.slint";
+    import { Board, Card, Deck, ImportRow } from "src/board.slint";
     import { DateParts } from "src/dates.slint";
     import { Row, Theme, AccentColors, MemberIcon } from "src/controls.slint";
     import { SpendRow, ReceiptLine } from "src/spending.slint";
     import { CalendarCell } from "src/journal.slint";
-    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, WallpaperView, MemberIcon, ImportRow, SpendRow, ReceiptLine, CalendarCell }
+    export { Board, Card, Row, DateParts, Theme, Deck, AccentColors, MemberIcon, ImportRow, SpendRow, ReceiptLine, CalendarCell }
 }
 
 fn sync_motion(ui: &Board) {
@@ -79,28 +78,18 @@ fn parse_period(amount: &str, unit: i32) -> Option<Period> {
     Some(Period { amount, unit })
 }
 fn board_material(store: &Store) -> i32 {
-    match (store.frosted_board, store.prefer_acrylic_board) {
-        (false, _) => 0,
-        (true, true) => 1,
-        (true, false) => 2,
-    }
+    i32::from(store.prefer_acrylic_board)
 }
 
 fn desktop_material(store: &Store) -> i32 {
-    match (store.prefer_acrylic_desktop, store.frosted_desktop) {
-        (true, _) => 1,
-        (false, true) => 2,
-        (false, false) => 0,
-    }
+    i32::from(store.prefer_acrylic_desktop)
 }
 
 fn load_preferences(ui: &Board, saved: &Store) {
     ui.set_appearance(saved.appearance.clamp(0, 3));
     ui.set_dynamic_colors(saved.dynamic_colors);
     ui.set_desktop_material(desktop_material(saved));
-    ui.set_live_wallpaper(saved.live_wallpaper);
     ui.set_board_material(board_material(saved));
-    ui.set_wallpaper_source(saved.wallpaper_source.as_str().into());
 }
 
 fn set_card_material(ui: &Board, card: &Card) -> Result<(), String> {
@@ -155,70 +144,6 @@ fn apply_appearance(ui: &Board, card: &Card) {
     }
     card.invoke_repaint_desktop();
 }
-fn refresh_frost(ui: &Board, card: &Card) {
-    refresh_static_frost(ui, card);
-    ui.invoke_refresh_live_wallpaper();
-}
-
-fn refresh_static_frost(ui: &Board, card: &Card) {
-    let request = card.get_frost_request().wrapping_add(1);
-    card.set_frost_request(request);
-    if !ui.get_frosted_desktop() || !ui.get_desktop_visible() {
-        card.set_frost_active(false);
-        card.set_frost_image(Default::default());
-        card.invoke_repaint_desktop();
-        return;
-    }
-    let Some(area) = desktop::wallpaper_area(card.window()) else {
-        return;
-    };
-    let weak = card.as_weak();
-    let path = ui.get_wallpaper_source().to_string();
-    let _ = std::thread::Builder::new()
-        .name("dayward-wallpaper".into())
-        .spawn(move || {
-            let bitmap = appearance::frost_bitmap(area, &path);
-            let _ = weak.upgrade_in_event_loop(move |card| {
-                if card.get_frost_request() != request {
-                    return;
-                }
-                card.set_frost_active(bitmap.is_some());
-                card.set_frost_image(
-                    bitmap
-                        .as_ref()
-                        .map(appearance::slint_bitmap)
-                        .unwrap_or_default(),
-                );
-                card.invoke_repaint_desktop();
-            });
-        });
-}
-
-fn refresh_board_frost(ui: &Board) {
-    let source = ui.get_wallpaper_source().to_string();
-    let label = std::path::Path::new(&source)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("系统壁纸");
-    ui.set_wallpaper_label(label.into());
-    let request = ui.get_board_frost_request().wrapping_add(1);
-    ui.set_board_frost_request(request);
-    if !ui.get_frosted_board() || ui.get_board_acrylic_active() {
-        ui.set_board_frost_image(Default::default());
-        return;
-    }
-    let weak = ui.as_weak();
-    let _ = std::thread::Builder::new()
-        .name("dayward-board-frost".into())
-        .spawn(move || {
-            let bitmap = appearance::board_bitmap(&source);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
-                if ui.get_board_frost_request() == request {
-                    ui.set_board_frost_image(appearance::slint_bitmap(&bitmap));
-                }
-            });
-        });
-}
 fn set_desktop_display(ui: &Board, card: &Card, visible: bool) -> Result<(), String> {
     if visible {
         desktop::preserve_desktop_focus(card.window(), || {
@@ -246,7 +171,6 @@ fn set_desktop_display(ui: &Board, card: &Card, visible: bool) -> Result<(), Str
         ui.set_message("托盘不可用。点击桌面卡仍可打开看板。".into());
     }
     card.invoke_repaint_desktop();
-    refresh_frost(ui, card);
     Ok(())
 }
 fn sort(s: &mut Store) {
@@ -317,7 +241,6 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 |end| end.format("%Y-%m-%d").to_string().into(),
             )
     });
-    ui.on_readable_tint(appearance::readable_tint);
     let mut s = match store::startup()? {
         store::Startup::Ready(store) => store,
         // Recovery needs an explicit choice. Leave both files untouched until manual launch.
@@ -359,7 +282,6 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
     sort(&mut s);
     let data = Rc::new(RefCell::new(s));
     let cards = deck::Cards::new(&ui, &data)?;
-    live_wallpaper::bind(&ui, &cards);
     refresh(&ui, &cards.current(), &data.borrow());
     backup::bind(&ui, &cards, &data);
     let settings = ui.as_weak();
@@ -379,27 +301,6 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 .set_message(format!("无法打开存档目录：{error}").into());
         }
     });
-    let picker = ui.as_weak();
-    ui.on_choose_wallpaper(move || {
-        let ui = picker.unwrap();
-        match desktop::choose_wallpaper(ui.window()) {
-            Ok(Some(path)) if appearance::can_load_wallpaper(&path) => {
-                ui.set_wallpaper_source(path.into());
-                ui.invoke_appearance_changed();
-            }
-            Ok(Some(_)) => {
-                ui.set_message("无法读取这张图片，请选择 PNG、JPEG、BMP 或 WebP。".into())
-            }
-            Ok(None) => {}
-            Err(error) => ui.set_message(error.to_string().into()),
-        }
-    });
-    let picker = ui.as_weak();
-    ui.on_reset_wallpaper(move || {
-        let ui = picker.unwrap();
-        ui.set_wallpaper_source("".into());
-        ui.invoke_appearance_changed();
-    });
     let w = ui.as_weak();
     let c = cards.clone();
     let d = data.clone();
@@ -408,16 +309,9 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         let mut next = d.borrow().clone();
         next.appearance = u.get_appearance();
         next.dynamic_colors = u.get_dynamic_colors();
-        let source_changed = next.wallpaper_source != u.get_wallpaper_source().as_str();
-        let board_changed = board_material(&next) != u.get_board_material();
         next.prefer_acrylic_board = u.get_prefer_acrylic_board();
         let desktop_changed = desktop_material(&next) != u.get_desktop_material();
-        let live_changed = next.live_wallpaper != u.get_live_wallpaper();
         next.prefer_acrylic_desktop = u.get_desktop_material() == 1;
-        next.live_wallpaper = u.get_live_wallpaper();
-        next.frosted_board = u.get_frosted_board();
-        next.wallpaper_source = u.get_wallpaper_source().to_string();
-        next.frosted_desktop = u.get_frosted_desktop();
         if let Err(error) = persist(&d, next) {
             load_preferences(&u, &d.borrow());
             u.set_message(format!("保存外观失败：{error}").into());
@@ -433,17 +327,6 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             && let Err(error) = set_card_material(&u, &card)
         {
             u.set_message(error.into());
-        }
-        if desktop_changed || source_changed {
-            refresh_frost(&u, &card);
-        } else if board_changed || live_changed {
-            u.invoke_refresh_live_wallpaper();
-        }
-        if board_changed || source_changed {
-            refresh_board_frost(&u);
-        }
-        if source_changed && u.get_settings_view() {
-            u.set_message("".into());
         }
     });
     presentation::bind(&ui);
@@ -715,17 +598,11 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                         let card = decks.current();
                         if ui.get_desktop_visible() && desktop::window_alive(card.window()) {
                             card.invoke_restore_position();
-                            refresh_frost(&ui, &card);
                         }
                     },
                 );
             }
             tray::Action::WorkAreaChanged => {}
-            tray::Action::WallpaperChanged if ui.get_wallpaper_source().is_empty() => {
-                refresh_board_frost(&ui);
-                refresh_frost(&ui, &card);
-            }
-            tray::Action::WallpaperChanged => {}
             tray::Action::Open => card.invoke_manage(),
             tray::Action::Restore => cw.shell_changed(&ui),
             tray::Action::Reminder => {
@@ -795,12 +672,6 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
                 return slint::CloseRequestResponse::KeepWindowShown;
             }
         }
-        let weak = weak.clone();
-        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.invoke_refresh_live_wallpaper();
-            }
-        });
         slint::CloseRequestResponse::HideWindow
     });
     if launch == login::Launch::Quiet {
@@ -815,9 +686,7 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         if let Some(ui) = startup.upgrade() {
             if ui.window().is_visible() {
                 acrylic::apply_to_board(&ui);
-                refresh_board_frost(&ui);
             }
-            ui.invoke_refresh_live_wallpaper();
             #[cfg(test)]
             if std::env::var_os("DAYWARD_RUN_ACRYLIC_TEST").is_some()
                 && store::path().is_ok_and(|path| !path.exists())

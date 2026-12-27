@@ -2,7 +2,7 @@
 //! native child even while Slint still reports the component as visible.
 use crate::{
     Board, Card, Store, acrylic, apply_appearance, card_style, desktop, message, placement,
-    refresh_board_frost, set_desktop_display,
+    set_desktop_display,
 };
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -139,11 +139,9 @@ fn bind_window(ui: &Board, card: &Card, data: &Rc<RefCell<Store>>) {
         } else {
             if was_hidden {
                 acrylic::apply_to_board(&u);
-                refresh_board_frost(&u);
                 u.invoke_sync_tray();
             }
             desktop::activate(u.window());
-            u.invoke_refresh_live_wallpaper();
         }
     });
 }

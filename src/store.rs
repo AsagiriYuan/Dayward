@@ -78,17 +78,9 @@ pub struct Store {
     #[serde(default)]
     pub dynamic_colors: bool,
     #[serde(default)]
-    pub frosted_desktop: bool,
-    #[serde(default)]
     pub prefer_acrylic_desktop: bool,
     #[serde(default)]
-    pub live_wallpaper: bool,
-    #[serde(default = "default_frosted_board")]
-    pub frosted_board: bool,
-    #[serde(default = "default_frosted_board")]
     pub prefer_acrylic_board: bool,
-    #[serde(default)]
-    pub wallpaper_source: String,
 }
 fn fingerprint(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
@@ -168,9 +160,6 @@ impl Store {
             self.desktop_enabled = false;
         }
     }
-}
-fn default_frosted_board() -> bool {
-    true
 }
 fn default_appearance() -> i32 {
     2
@@ -312,12 +301,8 @@ fn startup_at(path: PathBuf) -> io::Result<Startup> {
             card_style: CardStyle::default(),
             reminders: Default::default(),
             dynamic_colors: false,
-            frosted_desktop: false,
             prefer_acrylic_desktop: false,
-            live_wallpaper: false,
-            frosted_board: false,
             prefer_acrylic_board: false,
-            wallpaper_source: String::new(),
         }));
     }
     let backup = backup.ok_or_else(|| {
@@ -463,6 +448,34 @@ mod tests {
     const PAID: &[u8] = include_bytes!("../tests/fixtures/format-3.json");
 
     #[test]
+    fn retired_material_falls_back_to_solid_without_rewriting_acrylic() {
+        let mut legacy = serde_json::json!({
+            "version": 3, "members": [], "frosted_board": true,
+            "frosted_desktop": true, "live_wallpaper": true,
+            "wallpaper_source": "private.png", "prefer_acrylic_board": false,
+            "prefer_acrylic_desktop": false
+        });
+        for board in [false, true] {
+            for desktop in [false, true] {
+                legacy["prefer_acrylic_board"] = board.into();
+                legacy["prefer_acrylic_desktop"] = desktop.into();
+                let store: Store = serde_json::from_value(legacy.clone()).unwrap();
+                assert_eq!(crate::board_material(&store), i32::from(board));
+                assert_eq!(crate::desktop_material(&store), i32::from(desktop));
+                let saved = serde_json::to_value(store).unwrap();
+                for key in [
+                    "frosted_board",
+                    "frosted_desktop",
+                    "live_wallpaper",
+                    "wallpaper_source",
+                ] {
+                    assert!(saved.get(key).is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn paid_profile_preserves_history_and_settings_across_retries() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("members.json");
@@ -590,10 +603,17 @@ mod tests {
                 let first = value["members"][0].as_object_mut().unwrap();
                 first.remove("payments");
                 first.remove("uid");
-                assert_eq!(
-                    value,
-                    serde_json::from_slice::<serde_json::Value>(original).unwrap()
-                );
+                let mut expected: serde_json::Value = serde_json::from_slice(original).unwrap();
+                // Only the retired material settings may disappear during an upgrade.
+                for key in [
+                    "frosted_board",
+                    "frosted_desktop",
+                    "live_wallpaper",
+                    "wallpaper_source",
+                ] {
+                    assert!(expected.as_object_mut().unwrap().remove(key).is_some());
+                }
+                assert_eq!(value, expected);
             } else {
                 let prior = &value["members"][0]["payments"]["prior"];
                 assert_eq!(prior[0][1], 990);

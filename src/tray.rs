@@ -52,7 +52,6 @@ pub enum Action {
     Exit = 3,
     ClockChanged,
     Resume,
-    WallpaperChanged,
     WorkAreaChanged,
     Restore,
     Reminder,
@@ -326,9 +325,6 @@ unsafe extern "system" fn window_proc(
         WM_DWMCOLORIZATIONCOLORCHANGED | WM_TIMECHANGE | WM_SETTINGCHANGE
     ) {
         queue(state, Action::ClockChanged);
-        if msg == WM_SETTINGCHANGE && wparam == SPI_SETDESKWALLPAPER as WPARAM {
-            queue(state, Action::WallpaperChanged);
-        }
     }
     if msg == CALLBACK {
         let event = lparam as u32 & 0xffff;

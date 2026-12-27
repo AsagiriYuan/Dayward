@@ -10,7 +10,6 @@ use windows_sys::Win32::{
         Gdi::{
             AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BLENDFUNCTION, CreateCompatibleDC,
             CreateDIBSection, CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
             RDW_INVALIDATE, RDW_NOFRAME, RDW_UPDATENOW, RedrawWindow, SelectObject, SetWindowRgn,
         },
     },
@@ -694,48 +693,6 @@ pub fn has_window_icon(window: &slint::Window) -> bool {
         SendMessageW(hwnd, WM_GETICON, ICON_SMALL as WPARAM, 0) != 0
             || SendMessageW(hwnd, WM_GETICON, ICON_BIG as WPARAM, 0) != 0
     })
-}
-
-pub struct WallpaperArea {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-    pub monitor_width: i32,
-    pub monitor_height: i32,
-}
-
-pub fn wallpaper_area(window: &slint::Window) -> Option<WallpaperArea> {
-    let window = hwnd(window).ok()?;
-    unsafe {
-        let display = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-        let mut monitor = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..std::mem::zeroed()
-        };
-        let mut card = RECT::default();
-        if GetMonitorInfoW(display, &mut monitor) == 0 || GetWindowRect(window, &mut card) == 0 {
-            return None;
-        }
-        Some(WallpaperArea {
-            x: card.left - monitor.rcMonitor.left,
-            y: card.top - monitor.rcMonitor.top,
-            width: card.right - card.left,
-            height: card.bottom - card.top,
-            monitor_width: monitor.rcMonitor.right - monitor.rcMonitor.left,
-            monitor_height: monitor.rcMonitor.bottom - monitor.rcMonitor.top,
-        })
-    }
-}
-
-pub fn choose_wallpaper(window: &slint::Window) -> std::io::Result<Option<String>> {
-    choose_file(
-        window,
-        "选择动态壁纸的截图",
-        "图片文件 (*.png; *.jpg; *.jpeg; *.bmp; *.webp)\0*.png;*.jpg;*.jpeg;*.bmp;*.webp\0",
-        None,
-    )
-    .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
 }
 
 pub fn choose_file(

@@ -106,7 +106,6 @@ component PlatformPicker inherits Rectangle {
     }
 }
 
-export struct WallpaperView { x:float, y:float, width:float, height:float }
 // The main-window sample and the desktop window use the same card metrics.
 export global Deck {
     in-out property <int> size-index: 1;
@@ -332,25 +331,10 @@ export component Board inherits Window {
  callback test-notification();
  in-out property <bool> dynamic-colors;
  in-out property <int> desktop-material;
- out property <bool> frosted-desktop: root.desktop-material == 2;
  in property <bool> desktop-acrylic-active;
- in-out property <bool> live-wallpaper;
- in property <string> live-wallpaper-status;
- callback refresh-live-wallpaper();
  in-out property <int> board-material;
- out property <bool> frosted-board: root.board-material > 0;
  out property <bool> prefer-acrylic-board: root.board-material == 1;
  in property <bool> board-acrylic-active;
- private property <bool> wallpaper-glass: (root.frosted-board && !root.board-acrylic-active) || root.frosted-desktop;
- in-out property <string> wallpaper-source;
- in property <string> wallpaper-label;
- in property <image> board-frost-image;
- in property <image> board-live-image;
- in property <WallpaperView> board-live-view;
- in-out property <int> board-frost-request;
- pure callback readable-tint(color,color,color,color) -> color;
- callback choose-wallpaper();
- callback reset-wallpaper();
  callback open-data-folder();
  in-out property <string> paid-amount;
  in-out property <string> payment-error;
@@ -414,7 +398,6 @@ export component Board inherits Window {
  animate shade {duration:Theme.reduce-motion ? 0ms : 210ms; easing:ease-out;}
  private property <color> surface-tone:Theme.reduce-motion ? Theme.surface :
      Theme.accent.mix(Theme.surface,0.09 * abs((Theme.dark ? 1 : 0) - root.shade));
- private property <color> content-tint: root.readable-tint(root.surface-tone, Theme.ink, Theme.muted, Theme.accent);
  background: root.board-acrylic-active ? transparent : root.surface-tone;
  in property <[Row]> rows; in-out property <bool> editing;
  private property <bool> tight-form:root.height<510px;
@@ -558,18 +541,6 @@ export component Board inherits Window {
  animate depth-slide {duration:Theme.reduce-motion ? 0ms : 230ms; easing:cubic-bezier(0.22,0.86,0.25,1);}
  out property <float> travel:Theme.reduce-motion ? 0 : clamp(root.section - root.section-slide,-1,1);
  out property <float> lift:Theme.reduce-motion ? 0 : clamp(root.depth - root.depth-slide,-1.5,1.5);
- if root.frosted-board && !root.board-acrylic-active: Rectangle {
-     clip:true;
-     Image { source:root.board-frost-image; width:parent.width; height:parent.height; image-fit:cover; }
-     if root.board-live-view.width > 0: Image {
-         source:root.board-live-image; image-fit:fill;
-         x:parent.width * root.board-live-view.x;
-         y:parent.height * root.board-live-view.y;
-         width:parent.width * root.board-live-view.width;
-         height:parent.height * root.board-live-view.height;
-     }
-     Rectangle { background:root.content-tint; }
- }
  navigation-keys:=FocusScope {
    key-pressed(e) => {
        if e.text != Key.Escape { return reject; }
@@ -598,7 +569,7 @@ export component Board inherits Window {
    enabled:!root.editing;
    Sidebar {
        x:0;y:0;width:root.rail-width;height:parent.height;logo:root.icon;section:root.section;
-       month:root.month-title;cells:root.calendar-cells;picked:root.picked-date;glass:root.frosted-board || root.board-acrylic-active;
+       month:root.month-title;cells:root.calendar-cells;picked:root.picked-date;glass:root.board-acrylic-active;
        navigate(tab)=>{root.navigate(tab);}
        turn(step)=>{root.turn-month(step);}
        choose(date)=>{
@@ -612,7 +583,7 @@ export component Board inherits Window {
    }
    if !root.home:Rectangle {
        x:root.rail-width;width:parent.width - self.x;
-       background:root.board-acrylic-active ? transparent : root.frosted-board ? Theme.canvas.with-alpha(0.42) : Theme.canvas;
+       background:root.board-acrylic-active ? transparent : Theme.canvas;
    }
    page-body := Rectangle {
    private property <length> dx:root.width<745px ? 0px : root.travel*14px;
@@ -628,7 +599,7 @@ export component Board inherits Window {
    if root.section==1 && root.spending-rows.length==0:Text {text:"消费账本";font-size:24px;font-weight:700;color:Theme.ink;}
    if root.home:Studio {
        vertical-stretch:1; rows:root.rows;detail:root.detail;empty:root.all-rows.length==0;
-       glass:root.frosted-board || root.board-acrylic-active;
+       glass:root.board-acrylic-active;
        filter:root.filter;date:root.picked-date;amount:root.spending-total;
        query<=>root.query;opened<=>root.detail-open;
        reveal:Theme.reduce-motion ? 1 : root.meter-reveal;
@@ -926,25 +897,13 @@ export component Board inherits Window {
            }
            if root.preference-page==1: Group {
                MaterialSelector {label:"主窗口";material <=> root.board-material;selected=>{root.appearance-changed();}}
-               if root.frosted-board && root.prefer-acrylic-board && !root.board-acrylic-active:Hint {
-                   text:"系统 Acrylic 暂不可用，主窗口已使用壁纸磨砂。";
+               if root.prefer-acrylic-board && !root.board-acrylic-active:Hint {
+                   text:"系统 Acrylic 暂不可用，主窗口已使用纯色。";
                }
                Divider {}
                MaterialSelector {label:"桌面卡";material <=> root.desktop-material;selected=>{root.appearance-changed();}}
                if root.desktop-visible && root.desktop-material==1 && !root.desktop-acrylic-active: Hint {
                    text:"系统 Acrylic 暂不可用，桌面卡已使用纯色。";
-               }
-           }
-           if root.preference-page==1 && root.wallpaper-glass: Group {
-               Switch {text:"实时跟随 Wallpaper Engine";trailing:true;
-                   checked <=> root.live-wallpaper;toggled=>{root.appearance-changed();}}
-               if root.live-wallpaper: Hint {text:root.live-wallpaper-status;}
-               Divider {}
-               HorizontalLayout {
-                   height:36px;spacing:4px;
-                   Text {text:root.wallpaper-label;horizontal-stretch:1;overflow:elide;vertical-alignment:center;color:Theme.muted;}
-                   if root.wallpaper-source!="":Action {width:96px;label:"用系统壁纸";clicked=>{root.reset-wallpaper();}}
-                   Action {width:108px;label:"选择壁纸截图";clicked=>{root.choose-wallpaper();}}
                }
            }
            if root.preference-page==2:Group {
@@ -1243,7 +1202,7 @@ export component Board inherits Window {
  if root.editing: Rectangle {
      vertical-stretch:0;
      border-radius:14px;
-     background:root.message!="" ? Theme.paper : root.board-acrylic-active || root.frosted-board || (root.more-options && !root.renewing && !root.choosing-icon) ? Theme.panel : transparent;
+     background:root.message!="" ? Theme.paper : root.board-acrylic-active || (root.more-options && !root.renewing && !root.choosing-icon) ? Theme.panel : transparent;
      animate background {duration:Theme.reduce-motion ? 0ms : 165ms; easing:ease-out;}
      VerticalLayout {
          padding:4px; spacing:root.message!="" ? 6px : 0px;
@@ -1302,11 +1261,6 @@ export component Card inherits Window {
     background:transparent;
     in property <bool> acrylic-active;
     in property <[Row]> items;
-    in property <image> frost-image;
-    in property <bool> frost-active;
-    in property <bool> live-frost-active;
-    in property <image> live-frost-image;
-    in-out property <int> frost-request;
     in property <int> scheme;
     private property <ColorScheme> palette-scheme: root.scheme == 0 ? ColorScheme.light : root.scheme == 1 ? ColorScheme.dark : ColorScheme.unknown;
     changed palette-scheme => { Palette.color-scheme = root.palette-scheme; }
@@ -1319,14 +1273,12 @@ export component Card inherits Window {
     changed width => {root.repaint-desktop();}
     changed height => {root.repaint-desktop();}
 
-    if root.frost-active && !root.live-frost-active && !root.acrylic-active: Image { source:root.frost-image; width:parent.width; height:parent.height; image-fit:fill; }
-    if root.live-frost-active && !root.acrylic-active: Image { source:root.live-frost-image; width:parent.width; height:parent.height; image-fit:fill; }
 
     VerticalLayout {
         spacing:0px;
         for item[index] in root.items: CardFace {
             item:item;
-            force-solid:root.glass-requested && !root.acrylic-active && !root.frost-active && !root.live-frost-active;
+            force-solid:root.glass-requested && !root.acrylic-active;
             if index+1<root.items.length: Rectangle {
                 x:Deck.inset; y:parent.height - 1px; width:parent.width - 2 * Deck.inset; height:1px; background:Theme.line;
             }

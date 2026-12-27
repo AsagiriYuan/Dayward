@@ -193,29 +193,18 @@ pub(super) fn schedule(
             u.set_editing(false);
             u.set_settings_view(true);
             u.set_dynamic_colors(true);
-            u.set_desktop_material(2);
-            u.set_board_material(2);
-            let fixture = store::path().unwrap().with_file_name("wallpaper-test.png");
-            std::fs::create_dir_all(fixture.parent().unwrap()).unwrap();
-            image::RgbImage::from_pixel(360, 240, image::Rgb([160, 92, 143]))
-                .save(&fixture)
-                .unwrap();
-            u.set_wallpaper_source(fixture.to_string_lossy().into_owned().into());
+            u.set_desktop_material(0);
+            u.set_board_material(0);
             u.invoke_appearance_changed();
             let saved = store::load().unwrap();
             assert!(saved.dynamic_colors);
-            assert!(saved.frosted_desktop);
-            assert!(saved.frosted_board);
             assert!(!saved.prefer_acrylic_board);
             assert!(!u.get_board_acrylic_active());
-            assert!(saved.wallpaper_source.ends_with("wallpaper-test.png"));
             assert!(u.global::<Theme>().get_dynamic());
             u.set_settings_view(false);
         } else {
             assert!(u.get_dynamic_colors());
-            assert!(u.get_frosted_desktop());
-            assert!(u.get_wallpaper_source().ends_with("wallpaper-test.png"));
-            assert_eq!(u.get_board_frost_image().size().width, 620);
+            assert_eq!((u.get_desktop_material(), u.get_board_material()), (0, 0));
         }
         if restart {
             let card = c.unwrap();
@@ -226,18 +215,6 @@ pub(super) fn schedule(
                 assert!(desktop::has_round_corners(card.window()));
                 assert!(u.get_desktop_locked());
                 assert_eq!(deck_origin(&card), CUSTOM_ORIGIN);
-                let original_frost = card.get_frost_image();
-                let original_active = card.get_frost_active();
-                let sample = image::RgbImage::from_pixel(258, 348, image::Rgb([212, 86, 37]));
-                card.set_frost_active(false);
-                let plain = card.window().take_snapshot().unwrap();
-                card.set_frost_image(appearance::slint_bitmap(&sample));
-                card.set_frost_active(true);
-                let frosted = card.window().take_snapshot().unwrap();
-                let pixel = (32 * plain.width() + 10) as usize;
-                assert_ne!(plain.as_slice()[pixel], frosted.as_slice()[pixel]);
-                card.set_frost_image(original_frost);
-                card.set_frost_active(original_active);
             }
             verify_page_materials(&u, &card);
             u.set_appearance(saved_appearance);
@@ -281,15 +258,10 @@ pub(super) fn schedule(
                         assert_eq!(deck_origin(&card), moved);
                         assert!(!card.get_acrylic_active());
                         assert_eq!(desktop_material(&store::load().unwrap()), 0);
-                        u.set_desktop_material(2);
-                        u.invoke_appearance_changed();
-                        assert_eq!(deck_origin(&card), moved);
-                        assert_eq!(desktop_material(&store::load().unwrap()), 2);
                         slint::Timer::single_shot(
                             std::time::Duration::from_millis(160),
                             move || {
                                 assert!(desktop::has_round_corners(card.window()));
-                                assert!(card.get_frost_active());
                                 u.invoke_desktop();
                                 assert!(!store::load().unwrap().desktop_enabled);
                                 slint::quit_event_loop().unwrap();
@@ -309,109 +281,6 @@ pub(super) fn schedule(
                 }
                 return;
             }
-            if expected_enabled && std::env::var_os("DAYWARD_RUN_WALLPAPER_FALLBACK_TEST").is_some()
-            {
-                // Run only with no supported Wallpaper Engine renderer on this desktop.
-                u.set_live_wallpaper(true);
-                u.invoke_appearance_changed();
-                u.invoke_edit(0);
-                slint::Timer::single_shot(std::time::Duration::from_millis(550), move || {
-                    assert!(
-                        u.get_live_wallpaper_status()
-                            .contains("等待 Wallpaper Engine")
-                    );
-                    assert_eq!(u.get_board_live_view().width, 0.);
-                    assert_eq!(u.get_board_frost_image().size().width, 620);
-                    assert!(!card.get_live_frost_active());
-                    assert!(card.get_frost_active());
-                    u.set_live_wallpaper(false);
-                    u.invoke_appearance_changed();
-                    u.invoke_desktop();
-                    slint::quit_event_loop().unwrap();
-                });
-                return;
-            }
-            if expected_enabled && std::env::var_os("DAYWARD_RUN_WALLPAPER_ENGINE_TEST").is_some() {
-                use windows_sys::Win32::UI::WindowsAndMessaging::{
-                    GA_ROOT, GWL_EXSTYLE, GetAncestor, GetWindowLongW, WS_EX_NOACTIVATE,
-                };
-                let hwnd = desktop::hwnd(card.window()).unwrap();
-                u.global::<Deck>().set_size_index(2);
-                u.global::<Deck>().set_compact(true);
-                u.invoke_save_style(false);
-                u.set_live_wallpaper(true);
-                u.invoke_appearance_changed();
-                u.invoke_edit(0);
-                assert!(u.get_editing());
-                assert!(store::load().unwrap().live_wallpaper);
-                slint::Timer::single_shot(std::time::Duration::from_millis(2500), move || {
-                    if u.get_board_live_view().width <= 0. {
-                        abort_probe(u.get_live_wallpaper_status().to_string());
-                        return;
-                    }
-                    assert!(u.get_editing());
-                    assert!(u.get_board_live_image().size().width >= 192);
-                    u.set_editing(false);
-                    assert!(card.get_live_frost_active());
-                    let live = card.get_live_frost_image().size();
-                    assert_eq!(live.width, 86);
-                    assert!(live.height.abs_diff(23) <= 1, "304 x 82 crop: {live:?}");
-                    assert_eq!(deck_origin(&card), CUSTOM_ORIGIN);
-                    u.invoke_lock_desktop(false);
-                    pointer(&card, CUSTOM_ORIGIN, true);
-                    pointer(&card, (288, 180), false);
-                    assert_eq!(deck_origin(&card), (288, 180));
-                    assert_eq!(unsafe { GetAncestor(hwnd, GA_ROOT) }, hwnd);
-                    assert_ne!(
-                        unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE,
-                        0
-                    );
-                    let run_drag = std::env::var_os("DAYWARD_RUN_WALLPAPER_DRAG_TEST").is_some();
-                    let ui = u.clone_strong();
-                    let finish = move || {
-                        let first_pixels = u.get_board_live_image().to_rgb8().unwrap();
-                        let live_board = u.window().take_snapshot().unwrap();
-                        u.invoke_desktop();
-                        assert!(!store::load().unwrap().desktop_enabled);
-                        slint::Timer::single_shot(
-                            std::time::Duration::from_millis(600),
-                            move || {
-                                assert!(u.get_board_live_view().width > 0.);
-                                assert!(!card.get_live_frost_active());
-                                assert!(u.get_live_wallpaper_status().contains("主界面实时模糊"));
-                                let next_pixels = u.get_board_live_image().to_rgb8().unwrap();
-                                eprintln!(
-                                    "Wallpaper Engine board pixels changed: {}",
-                                    first_pixels.as_slice() != next_pixels.as_slice()
-                                );
-                                u.set_live_wallpaper(false);
-                                u.invoke_appearance_changed();
-                                u.invoke_reset_style();
-                                assert!(!store::load().unwrap().live_wallpaper);
-                                assert_eq!(u.get_board_live_view().width, 0.);
-                                assert_eq!(u.get_board_frost_image().size().width, 620);
-                                let static_board = u.window().take_snapshot().unwrap();
-                                let y = live_board.height() - 36;
-                                let gutter = (u.get_rail_width() * u.window().scale_factor())
-                                    .round() as u32
-                                    + 6;
-                                let corner = (y * live_board.width() + gutter) as usize;
-                                assert_ne!(
-                                    live_board.as_slice()[corner],
-                                    static_board.as_slice()[corner]
-                                );
-                                slint::quit_event_loop().unwrap();
-                            },
-                        );
-                    };
-                    if run_drag {
-                        live_wallpaper::verify_native_drag(&ui, finish);
-                    } else {
-                        finish();
-                    }
-                });
-                return;
-            }
             if expected_enabled {
                 verify_style_resize(u, card);
                 return;
@@ -424,7 +293,7 @@ pub(super) fn schedule(
                 u.invoke_reset_style();
                 assert_eq!(deck.get_size_index(), 1);
                 assert!(!deck.get_compact());
-                assert_eq!(deck.get_transparency(), 14.);
+                assert_eq!(deck.get_transparency(), 0.);
                 assert_eq!(
                     store::load().unwrap().card_style,
                     store::CardStyle::default()
@@ -618,7 +487,6 @@ pub(super) fn schedule(
                     desktop::uses_alpha_edges(card.window()),
                     "desktop layer should support antialiasing"
                 );
-                assert_eq!(u.get_board_frost_image().size().width, 620);
                 for name in ["桌面卡 A", "桌面卡 B", "桌面卡 C"] {
                     u.invoke_desktop_select(source(&u, name), false);
                 }
@@ -993,6 +861,9 @@ fn verify_renewal(ui: &Board, card: &Card) {
     let saved = store::load().unwrap().members.remove(0);
     assert_eq!(saved.start, Some(now));
     assert_eq!(saved.payments.amount(), "29.89");
+    // This flow clicks the month immediately. Studio separately samples animated frames.
+    let reduced = ui.global::<Theme>().get_reduce_motion();
+    ui.global::<Theme>().set_reduce_motion(true);
     board_click(ui, 77., 481.); // Expand the on-demand calendar.
     // Navigate to the actual due month, including a possible year boundary.
     for _ in 0..2 {
@@ -1016,6 +887,7 @@ fn verify_renewal(ui: &Board, card: &Card) {
     board_click(ui, 56., 264.);
     assert_eq!(ui.get_month_offset(), 0);
     assert!(ui.get_picked_date().is_empty());
+    ui.global::<Theme>().set_reduce_motion(reduced);
     board_click(ui, 84., 128.);
     assert!(ui.get_spending_open());
     board_click(ui, 342., 278.);
@@ -1260,15 +1132,17 @@ fn verify_style_resize(ui: Board, card: Card) {
         assert_eq!(ui.get_preference_page(), 1);
         let material = ui.get_board_material();
         let deck_material = ui.get_desktop_material();
-        for (i, x) in [514., 601., 688.].into_iter().enumerate() {
+        for (i, x) in [535., 665.].into_iter().enumerate() {
             click(x, 139.);
             assert_eq!(board_material(&store::load().unwrap()), i as i32);
+            click(x, 184.);
+            assert_eq!(desktop_material(&store::load().unwrap()), i as i32);
         }
         click(514., 139.);
         click(514., 184.);
         assert_eq!((ui.get_board_material(), ui.get_desktop_material()), (0, 0));
-        click(514. + deck_material as f32 * 87., 184.);
-        click(514. + material as f32 * 87., 139.);
+        click(535. + deck_material as f32 * 130., 184.);
+        click(535. + material as f32 * 130., 139.);
         assert_eq!(
             (ui.get_board_material(), ui.get_desktop_material()),
             (material, deck_material)
@@ -1406,9 +1280,11 @@ fn verify_style_resize(ui: Board, card: Card) {
                 "background alpha {sample:?}"
             );
             assert!(frame.as_slice().iter().any(|p| p.a == 255));
-            ui.set_desktop_material(2);
+            ui.set_desktop_material(1);
             ui.invoke_appearance_changed();
             assert_eq!(store::load().unwrap().card_style.transparency, Some(25));
+            ui.set_desktop_material(0);
+            ui.invoke_appearance_changed();
             ui.invoke_reset_position();
             assert!(store::load().unwrap().desktop_position.is_none());
             assert_ne!(deck_origin(&card), CUSTOM_ORIGIN);
@@ -1715,19 +1591,10 @@ fn verify_page_materials(ui: &Board, card: &Card) {
     ui.global::<Theme>().set_reduce_motion(true);
     let theme = ui.get_appearance();
     let original_material = ui.get_board_material();
-    let original_bitmap = ui.get_board_frost_image();
     let preview_dir = std::env::var_os("DAYWARD_FORM_PREVIEW_DIR").map(std::path::PathBuf::from);
     if let Some(path) = &preview_dir {
         std::fs::create_dir_all(path).unwrap();
     }
-    let wallpaper = image::RgbImage::from_fn(620, 400, |x, y| {
-        if x < 310 {
-            image::Rgb([252, 246, 230 - y as u8 / 8])
-        } else {
-            image::Rgb([30, 43 + y as u8 / 8, 75])
-        }
-    });
-    ui.set_board_frost_image(appearance::slint_bitmap(&wallpaper));
 
     let original_row = ui.get_preview_row();
     let actual_rows = ui.get_rows();
@@ -1830,13 +1697,8 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                 ui.set_renew_preset(3);
             }
         }
-        let open_area = |snapshot: &slint::SharedPixelBuffer<slint::Rgba8Pixel>| {
-            snapshot.as_slice()[(snapshot.width() * (snapshot.height() / 2) + 7) as usize]
-        };
         ui.set_board_material(0);
         let solid = ui.window().take_snapshot().unwrap();
-        ui.set_board_material(2);
-        let frosted = ui.window().take_snapshot().unwrap();
         let scale = ui.window().scale_factor();
         if ui.get_editing() {
             // Sample the opaque right inset of the centered sheet, inside its rounded edge.
@@ -1846,13 +1708,6 @@ fn verify_page_materials(ui: &Board, card: &Card) {
                     - 5) as usize]
             };
             assert_eq!(paper(&solid).a, 255);
-            assert_eq!(paper(&solid), paper(&frosted));
-        } else {
-            assert_ne!(
-                open_area(&solid),
-                open_area(&frosted),
-                "{page} wallpaper backdrop"
-            );
         }
         ui.set_board_material(1);
         ui.set_board_acrylic_active(true);
@@ -1881,11 +1736,7 @@ fn verify_page_materials(ui: &Board, card: &Card) {
         if let Some(path) = &preview_dir {
             let screen = if page == "edit" { "editor" } else { page };
             let mode = if theme == 0 { "light" } else { "dark" };
-            let snapshot = if !matches!(page, "desktop" | "edit") {
-                &solid
-            } else {
-                &frosted
-            };
+            let snapshot = &solid;
             image::save_buffer(
                 path.join(format!("{screen}-{mode}.png")),
                 snapshot.as_bytes(),
@@ -2028,7 +1879,6 @@ fn verify_page_materials(ui: &Board, card: &Card) {
     ui.set_settings_view(false);
     ui.set_editing(false);
     ui.set_board_material(original_material);
-    ui.set_board_frost_image(original_bitmap);
     apply_appearance(ui, card);
 }
 

@@ -1,5 +1,5 @@
 use crate::{
-    Board, Card, Deck, appearance, persist, refresh_frost,
+    Board, Card, Deck, appearance, persist,
     store::{CardStyle, Store},
 };
 use slint::{ComponentHandle, Timer};
@@ -28,9 +28,6 @@ pub fn after_resize(ui: &Board, card: &Card) {
             && ui.get_desktop_visible()
         {
             card.invoke_restore_position();
-            if ui.get_frosted_desktop() {
-                refresh_frost(&ui, &card);
-            }
         }
     });
 }

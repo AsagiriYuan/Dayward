@@ -1,6 +1,6 @@
 //! Move the whole deck in physical desktop coordinates. Explorer child windows
 //! only need parent-relative coordinates at the final SetWindowPos call.
-use crate::{Board, Card, Deck, desktop, persist, refresh_frost, store::Store};
+use crate::{Board, Card, Deck, desktop, persist, store::Store};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 use std::{
@@ -388,7 +388,6 @@ impl Controller {
 
     fn commit(&self, position: Option<Position>, locked: bool) {
         let ui = self.ui.unwrap();
-        let card = self.card.unwrap();
         let mut next = self.data.borrow().clone();
         let moved = position != next.desktop_position;
         next.desktop_position = position;
@@ -403,9 +402,6 @@ impl Controller {
             if moved {
                 self.restore();
             }
-        }
-        if ui.get_desktop_visible() && moved {
-            refresh_frost(&ui, &card);
         }
     }
 }

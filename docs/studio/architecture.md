@@ -7,7 +7,7 @@
 ## P2 偏好与桌面组件
 
 - [preferences.slint](../../src/preferences.slint) 提供设置分组、开关、分隔线和材质选择器。开关复用焦点、键盘和无障碍操作，紧凑行与右置开关共用同一状态。页面通过 [Board](../../src/board.slint) 调用原来的偏好、启动项、通知与备份操作，不增加存档字段。
-- 主窗口和桌面卡的材质独立保存。任一使用壁纸磨砂时，通用页显示共享壁纸选项。Acrylic 透明页边与不透明内容分组分别绘制。卡片样式预览和实际桌面卡共用 CardFace，预览底色为固定的双色示意，不模拟真实桌面合成。
+- 主窗口和桌面卡的材质独立保存。材质仅支持纯色和 Windows Acrylic，旧版已移除的材质回退为纯色。Acrylic 透明页边与不透明内容分组分别绘制。卡片样式预览和实际桌面卡共用 CardFace，预览底色为固定的双色示意，不模拟真实桌面合成。
 - [原生截图专项](../../src/native_tests/studio.rs) 经临时存档生成，样式交互专项使用进程专属注册表键。主窗口实际运行时仍与旧版共用单实例和本机存档。
 
 ## P1 账本与续费
@@ -42,7 +42,7 @@ Slint 窗口 ─事件→ presentation/bindings → Controller → application �
 | `presentation/{state,navigation,controller,projection,editor}.rs` | 页面属性、会员行、[月历](../../src/journal.rs)、账本刷新 | 维护页面与草稿，事件处理后按需生成行、详情、账本和卡片模型 |
 | `presentation/bindings/` | Board 与 Card 的回调 | 只转换类型、解析稳定键并发送事件。窗口回调用弱引用，避免长借用跨越回调 |
 | `infrastructure/storage/` | [读写与恢复](../../src/store.rs) | 保持字段名、缺省值、大小限制、版本保护、临时文件替换与读回校验 |
-| `infrastructure/windows/` | [桌面](../../src/desktop.rs)、[卡组](../../src/deck.rs)、托盘、定位、登录、Acrylic、动态壁纸 | 隔离句柄、消息、捕获、层级与资源释放。保留 Explorer 恢复路径 |
+| `infrastructure/windows/` | [桌面](../../src/desktop.rs)、[卡组](../../src/deck.rs)、托盘、定位、登录、Acrylic | 隔离句柄、消息、层级与资源释放。保留 Explorer 恢复路径 |
 | `services/` | clock、reminders、appearance、icons | 定时边界、提醒策略、主题解析、图标解码。后台结果回到 UI 线程再应用 |
 | `ui/app.slint`、`shell/`、`pages/`、`desktop/` | [board.slint](../../src/board.slint)、journal、spending | 外壳、分栏、页面和独立卡窗。分离组件前保留 Rust 导入及导出类型 |
 | `ui/design/`、`components/` | [controls.slint](../../src/controls.slint)、paper | 主题、字体、间距、动画及共用控件。删除美术引用前核查原生测试、图标和打包输入 |
@@ -53,7 +53,7 @@ Slint 窗口 ─事件→ presentation/bindings → Controller → application �
 | --- | --- | --- |
 | Store | 会员、实付、提醒、位置、材质、偏好 | 应用服务在持久化成功后替换 |
 | UiState | 路由、各页筛选、选中键、月份、滚动锚点、草稿、弹层、提示 | Controller 在 UI 线程串行更新，不写进会员 JSON |
-| RuntimeState | 当前本地日期、窗口、显示器、托盘、动画策略、捕获会话 | 运行时服务管理，退出释放 |
+| RuntimeState | 当前本地日期、窗口、显示器、托盘、动画策略 | 运行时服务管理，退出释放 |
 | ViewModel | 列表行、详情、账本、月历和桌面卡的可显示值 | projection 从以上快照推导，界面只读 |
 
 路由互斥，分别为 Subscriptions、Ledger、Widgets、Settings。窄窗详情使用订阅页内的列表或详情位置；调整宽度只改变呈现。顶层弹层为无、添加、编辑、续费、历史、删除确认或导入预览。日期轮盘与放弃确认属于当前表单。Esc 先关子层，再处理草稿，最后返回列表。只有控件焦点、悬停和动画进度留在 Slint 局部。
@@ -73,10 +73,10 @@ Slint 窗口 ─事件→ presentation/bindings → Controller → application �
 
 | 变化 | 更新范围 | 保持不变 |
 | --- | --- | --- |
-| 搜索、筛选、选月 | 可见行、选中项、日期标记 | Store、账本总额、桌面模型与采集会话 |
+| 搜索、筛选、选月 | 可见行、选中项、日期标记 | Store、账本总额、桌面模型 |
 | 切换选中项 | 行高亮、详情、焦点 | 其他行的进度与列表滚动 |
 | 更正金额 | 当前金额、账本、汇总 | 桌面卡与月历 |
-| 编辑、续费、删除 | 受影响的行、排序、详情、关联统计与提醒 | 无关图标与壁纸会话 |
+| 编辑、续费、删除 | 受影响的行、排序、详情、关联统计与提醒 | 无关图标 |
 | 主题或材质 | 对应窗口色值和必要材质 | 会员数据、选中项、编辑内容 |
 | 恢复整库 | 全部派生模型及系统偏好 | 恢复前经核验的回退副本 |
 

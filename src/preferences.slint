@@ -57,7 +57,7 @@ export component MaterialSelector inherits HorizontalLayout {
     callback selected();
     height:36px; spacing:8px;
     Text {text:root.label;vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
-    Tabs {width:262px;subtle:true;labels:["纯色","Acrylic","壁纸磨砂"];active:root.material;
+    Tabs {width:262px;subtle:true;labels:["纯色","Acrylic"];active:root.material;
         choose(index)=>{if root.material!=index {root.material=index;root.selected();}}
     }
 }

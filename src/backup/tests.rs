@@ -228,7 +228,7 @@ fn merge_matches_each_account_once_and_limits_cards() {
 }
 
 #[test]
-fn replace_keeps_local_paths_and_can_restore_safety_copy() {
+fn replace_respects_preferences_and_can_restore_safety_copy() {
     for preferences in [false, true] {
         let folder = tempfile::tempdir().unwrap();
         let main = folder.path().join("members.json");
@@ -240,13 +240,11 @@ fn replace_keeps_local_paths_and_can_restore_safety_copy() {
         incoming.appearance = 1;
         incoming.reminders.enabled = true;
         incoming.card_style.compact = true;
-        incoming.wallpaper_source = "different.png".into();
         incoming.members.clear();
         fs::write(&file, serde_json::to_vec(&incoming).unwrap()).unwrap();
         let preview = Preview::load(file, &state, &main).unwrap();
         let next = preview.restore(&state, &main, true, preferences).unwrap();
         assert!(next.members.is_empty() && !next.desktop_enabled);
-        assert_eq!(next.wallpaper_source, state.wallpaper_source);
         assert_eq!(next.appearance, i32::from(preferences));
         assert_eq!(next.reminders.enabled, preferences);
         assert_eq!(next.card_style.compact, preferences);
