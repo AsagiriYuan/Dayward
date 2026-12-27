@@ -56,14 +56,11 @@ pub fn bind(ui: &Board) {
         filter_rows(&ui);
     });
     let weak = ui.as_weak();
-    ui.on_step_selection(move |delta| {
+    ui.on_step_selection(move |index| {
         let ui = weak.unwrap();
-        let rows = ui.get_rows();
-        let selected = ui.get_detail().member_key;
-        let Some(index) = rows.iter().position(|r| r.member_key == selected) else {
-            return;
-        };
-        if let Some(row) = rows.row_data(index.saturating_add_signed(delta as isize)) {
+        if let Ok(index) = usize::try_from(index)
+            && let Some(row) = ui.get_rows().row_data(index)
+        {
             ui.set_focus_source(row.source);
             ui.set_detail(row);
         }

@@ -510,6 +510,13 @@ export component Board inherits Window {
  in-out property <string> period-amount;
  in-out property <string> query;
  in-out property <bool> detail-open;
+ changed detail-open => {
+     if root.home && root.width - root.rail-width < 666px {
+         root.focus-target=-1;
+         if root.detail-open { navigation-keys.focus(); }
+         else if root.rows.length>0 {root.focus-source=root.detail.source;}
+     }
+ }
  in property <Row> detail;
  callback pick-member(string);
  callback step-selection(int);
@@ -629,7 +636,7 @@ export component Board inherits Window {
        search=>{root.filter-changed();}
        focus-target:root.focus-target;
        pick(key)=>{root.pick-member(key);}
-       step-selection(step)=>{root.step-selection(step);}
+       step-selection(index)=>{root.step-selection(index);}
        edit=>{root.edit(root.detail.source);}
        renew=>{root.edit(root.detail.source);if root.editing {root.begin-renewal();}}
        pin=>{root.desktop-select(root.detail.source,!root.detail.pinned);}

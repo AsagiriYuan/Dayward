@@ -57,7 +57,7 @@ export component Sidebar inherits Rectangle {
     private property <length> step:root.height<650px ? 42px : 49px;
     background:Theme.sidebar.with-alpha(root.glass ? 0.91 : 1);
     Rectangle {x:parent.width - 1px;width:1px;background:Theme.line;}
-    Image {x:root.compact ? (parent.width - 28px)/2 : 22px;y:root.top;width:28px;height:28px;source:root.logo;}
+    Image {x:root.compact ? (parent.width - 28px)/2 - (root.collapsible ? 4px : 0px) : 22px;y:root.top;width:28px;height:28px;source:root.logo;}
     if !root.compact: Text {x:59px;y:root.top;height:28px; text:"循日";font-size:21px;font-weight:700;color:Theme.accent;vertical-alignment:center;}
     if !root.compact: Text {x:109px;y:root.top + 4px;height:25px;text:"Dayward";font-size:14px;color:Theme.accent;vertical-alignment:center;}
     if root.collapsible:Tap {

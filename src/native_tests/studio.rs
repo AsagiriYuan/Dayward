@@ -124,7 +124,10 @@ pub(super) fn start(ui: &Board, card: Card) {
                 ui.set_more_options(true);
                 save_billing_shot(&ui, "options");
                 ui.set_editing(false);
-                board_click(&ui, 575., 298.);
+                board_click(&ui, 575., 488.);
+                if !ui.get_renewing() {
+                    return abort_probe("compact renewal action unreachable".into());
+                }
                 ui.set_renew_paid("9.99".into());
                 ui.invoke_commit();
                 if ui.get_editing()
@@ -147,51 +150,12 @@ pub(super) fn start(ui: &Board, card: Card) {
                 slint::Timer::single_shot(Duration::from_millis(460), move || {
                     ui.set_receipt(Default::default());
                     save_billing_shot(&ui, "studio-narrow");
-                    ui.set_detail_open(false);
-                    save_billing_shot(&ui, "studio-list");
-                    capture_preferences(&ui, "small");
-                    ui.set_spending_open(true);
-                    save_billing_shot(&ui, "ledger-small");
-                    ui.invoke_open_receipts("1".into());
-                    save_billing_shot(&ui, "history-small");
-                    if ui.get_bill_entries().row_count() != 2
-                        || ui.get_bill_item().amount != "28.89"
-                    {
-                        return abort_probe("receipt history".into());
+                    board_click(&ui, 98., 25.);
+                    if ui.get_detail_open() {
+                        return abort_probe("narrow back action unreachable".into());
                     }
-                    ui.invoke_bill_action("1".into(), 2);
-                    ui.set_renew_paid("2.11".into());
-                    save_billing_shot(&ui, "renew-small");
-                    if !ui.get_renewing()
-                        || ui.invoke_projected_total(ui.get_paid_amount(), ui.get_renew_paid())
-                            != "续费后累计 ¥ 31.00"
-                    {
-                        return abort_probe("projection".into());
-                    }
-                    ui.invoke_commit();
-                    ui.invoke_commit();
-                    if ui.get_bill_item().member_key != "1"
-                        || ui.get_bill_item().amount != "31.00"
-                        || ui.get_bill_entries().row_count() != 3
-                        || ui.get_spending_total() != "247.00"
-                    {
-                        return abort_probe("double submit or wrong ledger selection".into());
-                    }
-                    ui.set_renewing(false);
-                    ui.set_spending_open(false);
-                    ui.invoke_create();
-                    save_billing_shot(&ui, "add-small");
-                    board_click(&ui, 341., 192.);
-                    slint::Timer::single_shot(Duration::from_millis(110), move || {
-                        save_billing_shot(&ui, "wheel-small");
-                        if ui.get_open_date() != 2 {
-                            return abort_probe("compact date did not open".into());
-                        }
-                        board_click(&ui, 240., 249.);
-                        if ui.get_open_date() != 0 {
-                            return abort_probe("compact date did not close".into());
-                        }
-                        slint::quit_event_loop().unwrap();
+                    slint::Timer::single_shot(Duration::from_millis(100), move || {
+                        narrow_keyboard(ui);
                     });
                 });
             });
@@ -199,15 +163,80 @@ pub(super) fn start(ui: &Board, card: Card) {
     });
 }
 
+fn narrow_keyboard(ui: Board) {
+    use slint::platform::Key;
+    let rows = ui.get_rows();
+    let current = ui.get_detail().member_key;
+    let index = rows.iter().position(|r| r.member_key == current).unwrap();
+    let previous = rows.row_data(index - 1).unwrap().member_key;
+    send_key(&ui, Key::UpArrow);
+    slint::Timer::single_shot(Duration::from_millis(100), move || {
+        send_key(&ui, Key::Return);
+        if !ui.get_detail_open() || ui.get_detail().member_key != previous {
+            return abort_probe("narrow keyboard focus did not follow selection".into());
+        }
+        send_key(&ui, Key::Escape);
+        if ui.get_detail_open() {
+            return abort_probe("narrow Escape did not return to list".into());
+        }
+        save_billing_shot(&ui, "studio-list");
+        capture_preferences(&ui, "small");
+        ui.set_spending_open(true);
+        save_billing_shot(&ui, "ledger-small");
+        ui.invoke_open_receipts("1".into());
+        save_billing_shot(&ui, "history-small");
+        if ui.get_bill_entries().row_count() != 2 || ui.get_bill_item().amount != "28.89" {
+            return abort_probe("receipt history".into());
+        }
+        ui.invoke_bill_action("1".into(), 2);
+        ui.set_renew_paid("2.11".into());
+        save_billing_shot(&ui, "renew-small");
+        if !ui.get_renewing()
+            || ui.invoke_projected_total(ui.get_paid_amount(), ui.get_renew_paid())
+                != "续费后累计 ¥ 31.00"
+        {
+            return abort_probe("projection".into());
+        }
+        ui.invoke_commit();
+        ui.invoke_commit();
+        if ui.get_bill_item().member_key != "1"
+            || ui.get_bill_item().amount != "31.00"
+            || ui.get_bill_entries().row_count() != 3
+            || ui.get_spending_total() != "247.00"
+        {
+            return abort_probe("double submit or wrong ledger selection".into());
+        }
+        ui.set_renewing(false);
+        ui.set_spending_open(false);
+        ui.invoke_create();
+        save_billing_shot(&ui, "add-small");
+        board_click(&ui, 341., 192.);
+        slint::Timer::single_shot(Duration::from_millis(110), move || {
+            save_billing_shot(&ui, "wheel-small");
+            if ui.get_open_date() != 2 {
+                return abort_probe("compact date did not open".into());
+            }
+            board_click(&ui, 240., 249.);
+            if ui.get_open_date() != 0 {
+                return abort_probe("compact date did not close".into());
+            }
+            slint::quit_event_loop().unwrap();
+        });
+    });
+}
+
+fn send_key(ui: &Board, k: slint::platform::Key) {
+    use slint::platform::WindowEvent;
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: k.into() });
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: k.into() });
+}
+
 // Exercise the actual date picker and draft in the 780 × 570 logical viewport.
 fn verify_dates(ui: &Board) -> Result<(), &'static str> {
-    use slint::platform::{Key, WindowEvent};
-    let key = |k: Key| {
-        ui.window()
-            .dispatch_event(WindowEvent::KeyPressed { text: k.into() });
-        ui.window()
-            .dispatch_event(WindowEvent::KeyReleased { text: k.into() });
-    };
+    use slint::platform::Key;
+    let key = |k| send_key(ui, k);
     let date = |year, month, day| DateParts { year, month, day };
     let before = std::fs::read(store::path().unwrap()).unwrap();
     ui.set_member_name("周期边界".into());

@@ -41,7 +41,8 @@ component SubscriptionRow inherits Rectangle {
     callback edit();
     in property <bool> restore-focus;
     changed restore-focus=>{if root.restore-focus {keys.focus();}}
-    height:74px;
+    in property <length> row-height;
+    height:root.row-height;
     border-radius:13px;
     background:root.selected ? Theme.selected : touch.has-hover ? Theme.soft : transparent;
     border-width:keys.has-focus ? 2px : 0px;
@@ -50,16 +51,18 @@ component SubscriptionRow inherits Rectangle {
     accessible-label:root.item.label + " " + root.item.remaining + " " + root.item.date;
     accessible-action-default=>{root.pick();}
     animate background {duration:Theme.reduce-motion ? 0ms : 140ms;easing:ease-out;}
-    MemberMark {x:12px;y:18px;side:38px;height:38px;badge:root.item.badge;}
-    Text {x:62px;width:parent.width - 166px;color:Theme.ink;vertical-alignment:center;
+    MemberMark {x:12px;y:(parent.height - self.height)/2;side:38px;height:38px;badge:root.item.badge;}
+    Text {x:62px;width:days.x - self.x - 8px;color:Theme.ink;vertical-alignment:center;
         font-size:15px;font-weight:root.selected ? 600 : 500;overflow:elide;text:root.item.label;}
-    Text { x:parent.width - 111px;y:root.item.fraction>=0 ? 14px : 22px;width:98px;height:30px;
+    days:=Text { x:parent.width - self.width - 14px;
+        y:(parent.height - self.height)/2 - (root.item.fraction>=0 ? 6px : 0px);
+        width:max(56px,self.preferred-width);height:26px;
         text:root.item.days>0 ? root.item.days + " 天" : root.item.remaining;
         font-weight:600;font-size:root.item.days>0 && root.item.days<1000 ? 16px : 13px;
         horizontal-alignment:right;color:root.item.soon ? Theme.warn : Theme.ink;
     }
     if root.item.fraction>=0: Rectangle {
-        x:parent.width - 70px;y:51px;width:56px;height:4px;border-radius:2px;
+        x:parent.width - 70px;y:days.y + days.height + 3px;width:56px;height:4px;border-radius:2px;
         background:root.selected ? Theme.accent.with-alpha(0.15) : Theme.line;
         Rectangle {x:0px;width:parent.width*root.item.fraction*root.reveal;border-radius:2px;
             background:root.item.soon ? #ff9500 : Theme.accent;}
@@ -101,6 +104,8 @@ export component Studio inherits Rectangle {
     private property <bool> show-detail:!root.single || (root.opened && root.rows.length>0);
     private property <length> list-width:root.single ? root.width : clamp(root.width*0.43,334px,430px);
     private property <bool> tight:root.height<610px;
+    private property <bool> short-view:root.height<510px;
+    private property <length> row-height:clamp((root.height - 216px)/6 - 2px,58px,74px);
     list:=Rectangle {
         x:0px;y:0px;height:parent.height;
         width:root.list-width;visible:!root.single || !root.show-detail;
@@ -111,7 +116,7 @@ export component Studio inherits Rectangle {
             HorizontalLayout {
                 height:36px;padding-left:5px;
                 Text {text:"我的订阅";font-size:24px;font-weight:700;color:Theme.ink;vertical-alignment:center;}
-                Action {width:92px;primary:true;label:"添加订阅";clicked=>{root.create();}}
+                Action {width:100px;add:true;label:"添加订阅";clicked=>{root.create();}}
             }
             LineEdit {placeholder-text:"搜索订阅";text<=>root.query;edited(s)=>{root.search();}}
             if root.date=="":Tabs {
@@ -129,12 +134,12 @@ export component Studio inherits Rectangle {
                 VerticalLayout {
                     alignment:start;padding-right:4px;spacing:2px;
                     for row[i] in root.rows: SubscriptionRow {
-                        item:row;selected:row.member-key==root.detail.member-key && !root.single;
-                        restore-focus:root.focus-target==row.source && !root.single;
+                        row-height:root.row-height;item:row;selected:row.member-key==root.detail.member-key && !root.single;
+                        restore-focus:root.focus-target==row.source && list.visible;
                         edit=>{root.edit();}
                         reveal:root.reveal;
                         pick=>{root.pick(row.member-key);}
-                        move(step)=>{root.step-selection(step);}
+                        move(step)=>{root.step-selection(i + step);}
                     }
                 }
             }
@@ -155,8 +160,9 @@ export component Studio inherits Rectangle {
             color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
         }
         if root.rows.length>0:VerticalLayout {
-            padding-left:root.tight ? 16px : 24px;padding-right:self.padding-left;
-            padding-top:root.tight ? 8px : 22px;spacing:root.tight ? 5px : 16px;
+            padding-left:max((parent.width - 520px)/2,root.tight ? 16px : 24px);padding-right:self.padding-left;
+            padding-top:root.short-view ? 8px : clamp(root.height*0.03,14px,24px);
+            spacing:root.short-view ? 9px : clamp(root.height*0.022,11px,16px);
             HorizontalLayout {
                 height:36px;
                 if root.single:Action {width:58px;label:"返回";clicked=>{root.opened=false;}}
@@ -164,21 +170,21 @@ export component Studio inherits Rectangle {
                 Action {width:62px;label:"编辑";clicked=>{root.edit();}}
             }
             Rectangle {
-                height:root.tight ? 76px : clamp(root.height*0.32,207px,252px);
+                height:root.short-view ? 76px : clamp(root.height*0.34,168px,252px);
                 ring:=ProgressRing {
-                    width:root.tight ? 70px : 122px;height:self.width;
-                    x:root.tight ? 0px : (parent.width - self.width)/2;y:root.tight ? 3px : (parent.height - 196px)/2;
+                    width:root.short-view ? 70px : clamp(parent.height - 88px,80px,122px);height:self.width;
+                    x:root.short-view ? 0px : (parent.width - self.width)/2;y:root.short-view ? 3px : (parent.height - self.height - 74px)/2;
                     item:root.detail;reveal:root.reveal;
                 }
-                Text {x:root.tight ? 85px : 0px;width:parent.width - self.x;y:root.tight ? 7px : ring.y + 135px;height:36px;
-                    font-size:root.tight ? 18px : 24px;font-weight:700;color:Theme.ink;
-                    horizontal-alignment:root.tight ? left : center;text:root.detail.label;overflow:elide;}
-                Text {x:root.tight ? 85px : 0px;width:parent.width - self.x;y:root.tight ? 42px : ring.y + 175px;height:24px;
-                    font-size:14px;color:Theme.muted;horizontal-alignment:root.tight ? left : center;
+                Text {x:root.short-view ? 85px : 0px;width:parent.width - self.x;y:root.short-view ? 7px : ring.y + ring.height + 10px;height:36px;
+                    font-size:root.short-view ? 18px : root.tight ? 21px : 24px;font-weight:700;color:Theme.ink;
+                    horizontal-alignment:root.short-view ? left : center;text:root.detail.label;overflow:elide;}
+                Text {x:root.short-view ? 85px : 0px;width:parent.width - self.x;y:root.short-view ? 42px : ring.y + ring.height + 48px;height:24px;
+                    font-size:14px;color:Theme.muted;horizontal-alignment:root.short-view ? left : center;
                     text:ring.inspecting ? "剩余 "+root.detail.percent+"%" : root.detail.remaining;}
             }
             Rectangle {
-                height:root.tight ? 144px : 204px;border-radius:17px;background:Theme.surface;
+                height:root.short-view ? 144px : clamp(root.height*0.32,164px,204px);border-radius:17px;background:Theme.surface;
                 for title[i] in ["到期日期","开通日期","累计实付","桌面组件"]: Rectangle {
                     x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/4;
                     if i>0: Rectangle {y:0px;height:1px;background:Theme.line;}
@@ -189,7 +195,7 @@ export component Studio inherits Rectangle {
                         selected:root.detail.pinned;label:root.detail.pinned ? "已选择" : "选择此项";clicked=>{root.pin();}}
                 }
             }
-            Action {primary:true;control-height:root.tight ? 37px : 44px;label:"记录续费";clicked=>{root.renew();}}
+            Action {primary:true;control-height:root.short-view ? 37px : 44px;label:"记录续费";clicked=>{root.renew();}}
             Rectangle {vertical-stretch:1;}
         }
     }
