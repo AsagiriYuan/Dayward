@@ -41,8 +41,60 @@ pub(super) fn start(ui: &Board, card: Card) {
     let ui = ui.clone_strong();
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
     slint::Timer::single_shot(Duration::from_millis(900), move || {
+        ui.global::<Theme>().set_reduce_motion(false);
+        board_click(&ui, 88., 670.);
+        calendar_frame(ui, 0, card);
+    });
+}
+
+// Sample the rendered header, including a reversal before the close has settled.
+fn calendar_frame(ui: Board, step: usize, card: Card) {
+    let delay = [90, 320, 65, 330][step];
+    slint::Timer::single_shot(Duration::from_millis(delay), move || {
+        let shot = ui.window().take_snapshot().unwrap();
+        let scale = ui.window().scale_factor();
+        let px = |n: u32| (n as f32 * scale).round() as usize;
+        let pixels = shot.as_bytes();
+        let stride = shot.width() as usize * 4;
+        let bg = &pixels[px(400) * stride..][..3];
+        let top = (430..690).find(|y| {
+            let row = &pixels[px(*y) * stride..];
+            row[px(14) * 4..px(198) * 4]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[..3].iter().zip(bg).any(|(a, b)| a.abs_diff(*b) > 24))
+        });
+        let Some(y) = top else {
+            return abort_probe("missing calendar header".into());
+        };
+        eprintln!("calendar frame {step}: y={y}");
+        save_billing_shot(&ui, &format!("calendar-frame-{step}"));
+        if step.is_multiple_of(2) {
+            if !(442..650).contains(&y) {
+                return abort_probe(format!("calendar transition skipped at step {step}: {y}"));
+            }
+        } else if y > 455 {
+            return abort_probe("calendar did not settle".into());
+        }
+        match step {
+            1 => board_click(&ui, 134., 454.),
+            2 => send_key(&ui, slint::platform::Key::Return),
+            3 => {
+                ui.global::<Theme>().set_reduce_motion(true);
+                board_click(&ui, 134., 454.);
+                check_studio(ui, card);
+                return;
+            }
+            _ => {}
+        }
+        calendar_frame(ui, step + 1, card);
+    });
+}
+
+fn check_studio(ui: Board, card: Card) {
+    slint::Timer::single_shot(Duration::ZERO, move || {
         save_billing_shot(&ui, "studio-light");
-        ui.global::<Theme>().set_reduce_motion(true);
         capture_preferences(&ui, "light");
         ui.set_desktop_view(true);
         board_click(&ui, 490., 410.);

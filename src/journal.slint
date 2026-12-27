@@ -7,15 +7,16 @@ component Tap inherits Rectangle {
     in property <bool> active;
     in property <bool> sliding;
     in property <bool> round;
+    in property <bool> moving;
     callback clicked();
     accessible-role:button;
     accessible-label:root.label;
     accessible-enabled:root.available;
     accessible-action-default=>{if root.available {root.clicked();}}
     forward-focus:keys;
-    border-width:keys.has-focus ? 1px : 0px; border-color:Theme.accent;
+    border-width:keys.has-focus && !root.moving ? 1px : 0px; border-color:Theme.accent;
     border-radius:root.round ? min(self.height,self.width)/2 : 9px;
-    background:root.active && !root.sliding ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
+    background:root.moving ? transparent : root.active && !root.sliding ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
     animate background {duration:Theme.reduce-motion ? 0ms : 140ms;}
     @children
     keys:=FocusScope {
@@ -87,52 +88,85 @@ export component Sidebar inherits Rectangle {
     }
     private property <bool> calendar-open;
     private property <float> calendar-phase:root.calendar-open ? 1 : 0;
-    animate calendar-phase {duration:Theme.reduce-motion ? 0ms : 175ms;easing:ease-out;}
-    private property <bool> can-show:!root.compact && root.height>=507px && root.section==0;
-    if root.can-show && !root.calendar-open:Link {
-        x:root.gap;y:parent.height - 110px;width:parent.width - 2*self.x;height:40px;
-        label:"到期月历";
-        glyph:"M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5M3 10H21M8 3V7M16 3V7M7 14H10M13 14H16";
-        Path {x:parent.width - 22px;y:18px;width:10px;height:6px;commands:"M0 5L5 0L10 5";stroke:Theme.muted;stroke-width:1.4px;}
-        clicked=>{root.calendar-open=true;}
+    animate calendar-phase {
+        duration:Theme.reduce-motion ? 0ms : root.calendar-open ? 280ms : 220ms;
+        easing:cubic-bezier(0.22,0.72,0.22,1);
     }
-    if root.can-show && root.calendar-open: Rectangle {
-        opacity:root.calendar-phase;
-        x:root.gap;y:max(root.height - 320px,root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px));
+    private property <bool> can-show:!root.compact && root.height>=507px && root.section==0;
+    private property <length> calendar-top:max(root.height - 320px,root.nav-y+3*root.step + (root.height>=560px ? 14px : 4px));
+    // Keep the grid at its final row pitch. Reveal it behind the fixed settings divider.
+    if root.can-show: panel:=Rectangle {
+        private property <float> phase:root.calendar-phase;
+        private property <length> travel:root.height - 110px - root.calendar-top;
+        private property <length> cell-h:min(31px,(root.height - root.calendar-top - 119px)/6);
+        private property <bool> ready:root.calendar-open && self.phase>=1;
+        x:root.gap;y:root.calendar-top + (1 - self.phase)*self.travel;
         width:parent.width - 2*self.x;height:parent.height - self.y - 64px;
-        private property <length> cell-h:min(31px,(self.height - 55px)/6);
-        Tap {x:0;y:0;width:parent.width - 78px; height:28px;label:root.month+"，回到本月";
-            Text {x:5px;text:root.month;font-size:13px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
-            clicked=>{root.turn(0);}
+        clip:true;
+        if panel.phase<0.5: Rectangle {
+            x:0px;y:0px;width:parent.width;height:40px;
+            opacity:1 - 2*panel.phase;
+            Path {x:14px;y:10.5px;width:19px;height:19px;viewbox-width:24;viewbox-height:24;
+                stroke:Theme.muted;stroke-width:1.45px;fill:transparent;
+                commands:"M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5M3 10H21M8 3V7M16 3V7M7 14H10M13 14H16";}
+            Text {x:46px;text:"到期月历";font-size:14px;color:Theme.muted;vertical-alignment:center;}
         }
         Tap {
-            x:parent.width - 78px;y:0;width:26px;height:28px;label:"收起月历";
-            Path {x:8px;y:11px;width:10px;height:6px;commands:"M0 1L5 6L10 1";stroke:Theme.muted;stroke-width:1.4px;}
-            clicked=>{root.calendar-open=false;}
-        }
-        for dir[i] in [-1,1]:Tap {
-            y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";
-            Path {x:10px;y:9px;width:6px;height:10px;stroke:Theme.muted;stroke-width:1.2px;commands:i==0 ? "M6 0L1 5L6 10" : "M1 0L6 5L1 10";}
-            clicked=>{root.turn(dir);}
-        }
-        for day[i] in ["一","二","三","四","五","六","日"]:Text {
-            x:i*parent.width/7;y:30px;width:parent.width/7;height:22px;font-size:12px;
-            text:day;color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
-        }
-        for cell[i] in root.cells:Tap {
-            x:mod(i,7)*parent.width/7;y:54px+floor(i/7)*parent.cell-h;width:parent.width/7;height:parent.cell-h;
-            label:cell.date+" 到期";available:cell.marked;round:true;
-            Rectangle {
-                width:min(26px,min(parent.height,parent.width));height:self.width;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
-                border-radius:self.height/2;background:cell.today ? Theme.accent : transparent;
-                border-width:cell.marked && cell.date==root.picked ? 1px : 0px;border-color:Theme.accent;
+            x:(parent.width - 78px)*panel.phase;y:0px;
+            width:parent.width - (parent.width - 26px)*panel.phase;height:40px - 12px*panel.phase;
+            moving:panel.phase>0 && panel.phase<1;
+            label:root.calendar-open ? "收起月历" : "展开到期月历";
+            accessible-expandable:true;accessible-expanded:root.calendar-open;
+            Path {
+                x:panel.width - 22px - 48px*panel.phase - parent.x;
+                y:(parent.height - 6px)/2;width:10px;height:6px;
+                viewbox-width:10;viewbox-height:6;stroke:Theme.muted;stroke-width:1.4px;
+                MoveTo {x:0;y:5 - 4*panel.phase;}
+                LineTo {x:5;y:1 + 4*panel.phase;}
+                LineTo {x:10;y:5 - 4*panel.phase;}
             }
-            Text { text:cell.label; font-size:12px;font-weight:cell.marked ? 700 : 400;color:cell.today ? Theme.on-accent : Theme.ink;
-                horizontal-alignment:center;vertical-alignment:center;}
-            if cell.marked:Rectangle {x:(parent.width - 4px)/2;y:parent.height - 4px;width:4px;height:4px;border-radius:2px;
-                background:cell.today ? Theme.on-accent : cell.soon ? Theme.warn : Theme.accent;}
-            clicked=>{root.choose(cell.date);}
+            clicked=>{root.calendar-open=!root.calendar-open;}
         }
+        if panel.phase>0: Rectangle {
+            x:0px;y:0px;width:parent.width;height:parent.height;
+            opacity:clamp((panel.phase - 0.28)/0.72,0,1);
+            Tap {x:0;y:0;width:parent.width - 78px; height:28px;label:root.month+"，回到本月";available:panel.ready;
+                Text {x:5px;text:root.month;font-size:13px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
+                clicked=>{root.turn(0);}
+            }
+            for dir[i] in [-1,1]:Tap {
+                y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";
+                available:panel.ready;
+                Path {x:10px;y:9px;width:6px;height:10px;stroke:Theme.muted;stroke-width:1.2px;commands:i==0 ? "M6 0L1 5L6 10" : "M1 0L6 5L1 10";}
+                clicked=>{root.turn(dir);}
+            }
+            for day[i] in ["一","二","三","四","五","六","日"]:Text {
+                x:i*parent.width/7;y:30px;width:parent.width/7;height:22px;font-size:12px;
+                text:day;color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
+            }
+            for cell[i] in root.cells:Tap {
+                x:mod(i,7)*parent.width/7;y:54px+floor(i/7)*panel.cell-h;width:parent.width/7;height:panel.cell-h;
+                label:cell.date+" 到期";available:panel.ready && cell.marked;round:true;
+                Rectangle {
+                    width:min(26px,min(parent.height,parent.width));height:self.width;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                    border-radius:self.height/2;background:cell.today ? Theme.accent : transparent;
+                    border-width:cell.marked && cell.date==root.picked ? 1px : 0px;border-color:Theme.accent;
+                }
+                Text { text:cell.label; font-size:12px;font-weight:cell.marked ? 700 : 400;color:cell.today ? Theme.on-accent : Theme.ink;
+                    horizontal-alignment:center;vertical-alignment:center;}
+                if cell.marked:Rectangle {x:(parent.width - 4px)/2;y:parent.height - 4px;width:4px;height:4px;border-radius:2px;
+                    background:cell.today ? Theme.on-accent : cell.soon ? Theme.warn : Theme.accent;}
+                clicked=>{root.choose(cell.date);}
+            }
+        }
+    }
+    // A second click at the original position reverses the moving disclosure.
+    if root.can-show && root.calendar-phase>0 && root.calendar-phase<1: TouchArea {
+        x:root.calendar-open ? root.gap : parent.width - root.gap - 78px;
+        y:root.calendar-open ? parent.height - 110px : root.calendar-top;
+        width:root.calendar-open ? parent.width - 2*root.gap : 26px;
+        height:root.calendar-open ? 40px : 28px;mouse-cursor:pointer;
+        clicked=>{root.calendar-open=!root.calendar-open;}
     }
     Rectangle {x:root.gap;width:parent.width - 2*self.x;y:parent.height - (root.compact ? 105px : 62px);height:1px;background:Theme.line;}
     Link {x:root.gap;y:parent.height - (root.compact ? 98px : 54px);width:root.compact ? parent.width - 2*self.x : parent.width - 2*self.x - 43px;height:39px;
