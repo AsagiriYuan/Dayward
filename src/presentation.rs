@@ -56,6 +56,15 @@ pub fn bind(ui: &Board) {
         filter_rows(&ui);
     });
     let weak = ui.as_weak();
+    ui.on_visible_index(move |source| {
+        weak.upgrade().map_or(-1, |ui| {
+            ui.get_rows()
+                .iter()
+                .position(|row| row.source == source)
+                .map_or(-1, |index| index as i32)
+        })
+    });
+    let weak = ui.as_weak();
     ui.on_step_selection(move |index| {
         let ui = weak.unwrap();
         if let Ok(index) = usize::try_from(index)

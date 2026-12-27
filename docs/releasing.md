@@ -70,6 +70,19 @@ try {
 }
 ```
 
+### 500 条订阅交互专项
+
+在独立的 PowerShell 7 进程中运行。测试使用隔离存档，原生窗口需要保持可见，运行期间避免调整窗口大小。不要同时设置其他专项变量。
+
+```powershell
+$env:DAYWARD_RUN_GUI_TEST = '1'
+$env:DAYWARD_INTERACTION_TEST = '1'
+$env:DAYWARD_FORM_PREVIEW_DIR = (New-Item -ItemType Directory -Force target/interaction).FullName
+cargo test --release --locked native_tests::native_flow -- --ignored --test-threads=1 --nocapture
+```
+
+每轮在 1120 × 760 逻辑像素下，交替点击「桌面组件」与「我的订阅」12 次，随后做 20 次快速反向切换，向下滚动 100 次。测试检查目标页面、末项可点击、方向键跨屏和筛选结果。记录 `paint_us` 后的阶段名及各次 WM_PAINT 处理完成时距本阶段输入开始的微秒数。各段首值用于比较首次重绘，其余相邻差值用于比较同段重绘间隔，不跨段求差。滚动段的重绘序列相对于首个滚动输入计算。另读 `wheel_us` 获取每次滚动事件派发至下次重绘完成的微秒数。若下一次输入到达前未见重绘则记为 null，触及边界时尤其需要区分无位移与卡顿。对比前后使用同一缩放、同一优化等级，各至少三轮。软件重绘间隔不能用来推算显示器实际呈现帧率。
+
 ### 空闲资源测量
 
 使用 PowerShell 7。默认脚本测量正式 Release，要求先退出所有循日实例。日常实例需要继续运行时，可在源代码副本中构建隔离版。它使用独立的进程互斥量、托盘接收窗口和登录配置路径，启动时检查临时数据目录。两种方式都使用三条模拟订阅。隔离版不应作为发行包。

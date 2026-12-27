@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ListView, LineEdit } from "std-widgets.slint";
 import { Theme, Action, Tabs, MemberMark, Row } from "controls.slint";
 
 component ProgressRing inherits Rectangle {
@@ -40,6 +40,7 @@ component SubscriptionRow inherits Rectangle {
     callback move(int);
     callback edit();
     in property <bool> restore-focus;
+    init=>{if root.restore-focus {keys.focus();}}
     changed restore-focus=>{if root.restore-focus {keys.focus();}}
     in property <length> row-height;
     height:root.row-height;
@@ -129,13 +130,16 @@ export component Studio inherits Rectangle {
                 Text {height:24px;text:root.empty ? "还没有订阅" : "没有匹配的订阅";color:Theme.muted;horizontal-alignment:center;}
                 Action {label:root.empty ? "从备份恢复" : "清除筛选";clicked=>{if root.empty {root.restore();} else {root.query="";root.choose(0);}}}
             }
-            if root.rows.length>0:ScrollView {
+            if root.rows.length>0:ListView {
                 vertical-stretch:1;
-                VerticalLayout {
-                    alignment:start;padding-right:4px;spacing:2px;
-                    for row[i] in root.rows: SubscriptionRow {
+                private property <int> target:list.visible ? root.focus-target : -1;
+                changed target=>{if self.target>=0 {self.ensure-row-visible(self.target,ScrollBehavior.instant);}}
+                for row[i] in root.rows: Rectangle {
+                    height:root.row-height + 2px;
+                    SubscriptionRow {
+                        x:0px;y:0px;width:parent.width - 4px;
                         row-height:root.row-height;item:row;selected:row.member-key==root.detail.member-key && !root.single;
-                        restore-focus:root.focus-target==row.source && list.visible;
+                        restore-focus:root.focus-target==i && list.visible;
                         edit=>{root.edit();}
                         reveal:root.reveal;
                         pick=>{root.pick(row.member-key);}

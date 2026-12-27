@@ -1,4 +1,5 @@
 use super::*;
+mod interaction;
 mod motion;
 mod occlusion;
 mod studio;
@@ -116,6 +117,10 @@ pub(super) fn schedule(
     data: &Store,
     launch: login::Launch,
 ) {
+    if interaction::requested() {
+        interaction::start(ui);
+        return;
+    }
     if std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
         studio::start(ui, cards.current());
         return;
@@ -1904,6 +1909,12 @@ fn native_flow() {
     let _cleanup = Cleanup;
     let path = test_dir.path().join("members.json");
     store::TEST_PATH.set(path.clone()).unwrap();
+    if interaction::requested() {
+        interaction::seed();
+        run().unwrap();
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
+        return;
+    }
     if std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
         studio::seed();
         run().unwrap();
