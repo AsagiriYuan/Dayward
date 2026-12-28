@@ -200,27 +200,42 @@ pub struct Recovery {
 
 impl Recovery {
     pub fn restore(self) -> io::Result<(Store, Option<PathBuf>)> {
-        if read_optional(&self.path)? != self.damaged
-            || read_bounded(&self.path.with_extension("bak"))? != self.backup
+        // Flush both copies before publishing either file. A disk-full failure
+        // must not leave a truncated members.corrupt-* archive.
+        let primary = stage(&self.path, |file| file.write_all(&self.backup))?;
+        let archive = self
+            .damaged
+            .as_ref()
+            .map(|bytes| stage(&self.path, |file| file.write_all(bytes)))
+            .transpose()?;
+        self.commit(primary, archive)
+    }
+
+    fn commit(
+        self,
+        primary: tempfile::TempPath,
+        archive: Option<tempfile::TempPath>,
+    ) -> io::Result<(Store, Option<PathBuf>)> {
+        // Confirmation and staging may both take time. Check the primary last.
+        if read_bounded(&self.path.with_extension("bak"))? != self.backup
+            || read_optional(&self.path)? != self.damaged
         {
             return Err(io::Error::other(
-                "主存档或备份在确认期间发生变化，请重新打开循日。",
+                "主存档或备份在恢复期间发生变化，请重新打开循日。",
             ));
         }
-
-        let archived = if let Some(damaged) = self.damaged {
+        let archived = if let Some(copy) = archive {
             let timestamp = Local::now().format("%Y%m%d-%H%M%S-%3f");
             let archived = self
                 .path
                 .with_file_name(format!("members.corrupt-{timestamp}.json"));
-            let mut file = fs::File::create_new(&archived)?;
-            file.write_all(&damaged)?;
-            file.sync_all()?;
+            copy.persist_noclobber(&archived).map_err(|e| e.error)?;
+            replace(&primary, &self.path)?;
             Some(archived)
         } else {
+            primary.persist_noclobber(&self.path).map_err(|e| e.error)?;
             None
         };
-        atomic_write(&self.path, &self.backup)?;
         Ok((self.store, archived))
     }
 }
@@ -384,18 +399,6 @@ pub(crate) fn save_at(dest: &Path, store: &Store) -> io::Result<()> {
     }
     store.revision.set(Some(fingerprint(&next)));
     Ok(())
-}
-
-fn atomic_write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
-    stage_and_replace(dest, |file| file.write_all(bytes))
-}
-
-fn stage_and_replace(
-    dest: &Path,
-    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
-) -> io::Result<()> {
-    let tmp = stage(dest, write)?;
-    replace(&tmp, dest)
 }
 
 fn stage(
@@ -650,7 +653,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("members.json");
         fs::write(&dest, b"original").unwrap();
-        let error = stage_and_replace(&dest, |file| {
+        let error = stage(&dest, |file| {
             file.write_all(b"partial")?;
             Err(io::Error::from_raw_os_error(
                 windows_sys::Win32::Foundation::ERROR_DISK_FULL as i32,
@@ -660,7 +663,8 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::StorageFull);
         assert_eq!(fs::read(&dest).unwrap(), b"original");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-        atomic_write(&dest, b"retry").unwrap();
+        let retry = stage(&dest, |file| file.write_all(b"retry")).unwrap();
+        replace(&retry, &dest).unwrap();
         assert_eq!(fs::read(dest).unwrap(), b"retry");
     }
     #[test]
@@ -740,6 +744,37 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         save_at(&path, &store).unwrap();
         assert_eq!(fs::read(&backup).unwrap(), current);
+    }
+
+    #[test]
+    fn recovery_rechecks_files_after_staging_and_discards_temporary_copies() {
+        for (missing, change_backup) in [(true, false), (false, false), (false, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("members.json");
+            let backup = path.with_extension("bak");
+            let valid = include_bytes!("../tests/fixtures/preview-1.json");
+            fs::write(&backup, valid).unwrap();
+            if !missing {
+                fs::write(&path, b"damaged").unwrap();
+            }
+            let Startup::Recover(candidate) = startup_at(path.clone()).unwrap() else {
+                panic!("expected recovery")
+            };
+            let primary = stage(&path, |f| f.write_all(valid)).unwrap();
+            let archive = (!missing).then(|| stage(&path, |f| f.write_all(b"damaged")).unwrap());
+            fs::write(
+                if change_backup { &backup } else { &path },
+                b"external edit",
+            )
+            .unwrap();
+            let before = (fs::read(&path).unwrap(), fs::read(&backup).unwrap());
+            assert!(candidate.commit(primary, archive).is_err());
+            assert_eq!(
+                (fs::read(&path).unwrap(), fs::read(&backup).unwrap()),
+                before
+            );
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        }
     }
 
     #[test]
