@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
-  <title>循日 · 纸日历</title>
-  <path fill="#174F41" d="M52 30H204Q238 30 238 64V164C238 215 211 242 160 242H52Q18 242 18 208V64Q18 30 52 30Z"/>
-  <path fill="#FFF9E9" d="M53 40H203Q228 40 228 65V143C228 182 175 226 139 226H53Q28 226 28 201V65Q28 40 53 40Z"/>
-  <path fill="#91CDA1" d="M139 226C160 226 164 201 169 183C175 161 218 176 228 143C228 189 189 226 139 226Z"/>
-  <path fill="none" stroke="#174F41" stroke-width="24" stroke-linecap="round" d="M80 24V58M176 24V58"/>
-  <path fill="none" stroke="#174F41" stroke-width="20" stroke-linecap="round" d="M79 110H177M79 153H134"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256"><defs><linearGradient id="base0" x2="0" y2="1"><stop stop-color="#379aff"/><stop offset="1" stop-color="#0054cd"/></linearGradient><linearGradient id="paper" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#eaf4ff"/></linearGradient><linearGradient id="fold" x2="1" y2="1"><stop stop-color="#72bcff"/><stop offset="1" stop-color="#c1e5ff"/></linearGradient></defs><path d="M128 4C166 4 184 4 201 8C225 14 242 31 248 55C252 72 252 90 252 128C252 166 252 184 248 201C242 225 225 242 201 248C184 252 166 252 128 252C90 252 72 252 55 248C31 242 14 225 8 201C4 184 4 166 4 128C4 90 4 72 8 55C14 31 31 14 55 8C72 4 90 4 128 4Z" fill="url(#base0)" stroke="#152c571f" stroke-width="2"/>
+<path fill="#003895" opacity=".26" d="M53 101Q53 76 78 76H178Q203 76 203 101V174Q203 210 166 210H78Q53 210 53 185Z"/>
+<path fill="url(#paper)" d="M49 93Q49 68 74 68H182Q207 68 207 93V140C207 160 162 204 139 204H74Q49 204 49 179Z"/>
+<path fill="url(#fold)" d="M138 204C158 204 154 179 158 168C163 151 198 165 207 139C207 166 166 204 138 204Z"/>
+<path stroke="#1270e1" stroke-width="29" stroke-linecap="round" d="M89 65V82M167 65V82"/>
+<path stroke="white" stroke-width="17" stroke-linecap="round" d="M89 51V80M167 51V80"/>
+<path fill="none" stroke="#0964d6" stroke-width="14" stroke-linecap="round" d="M88 119H166M88 151H128"/></svg>

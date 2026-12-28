@@ -154,11 +154,27 @@ fn check_studio(ui: Board, card: Card) {
                 save_billing_shot(&ui, "detail-pinned");
             }
         }
+        // Hover must leave the countdown readable. Compare only the ring center.
+        let countdown = || {
+            let shot = ui.window().take_snapshot().unwrap();
+            let scale = ui.window().scale_factor();
+            let px = |n: u32| (n as f32 * scale).round() as usize;
+            shot.as_bytes()
+                .chunks_exact(shot.width() as usize * 4)
+                .skip(px(182))
+                .take(px(94))
+                .flat_map(|row| row[px(798) * 4..px(924) * 4].iter().copied())
+                .collect::<Vec<_>>()
+        };
+        let before_hover = countdown();
         ui.window()
             .dispatch_event(slint::platform::WindowEvent::PointerMoved {
                 position: slint::LogicalPosition::new(861., 228.),
             });
-        save_billing_shot(&ui, "detail-percent");
+        if countdown() != before_hover {
+            return abort_probe("hover changed the remaining days".into());
+        }
+        save_billing_shot(&ui, "detail-hover");
         for (id, name) in [("4", "detail-undated"), ("6", "detail-expired")] {
             ui.invoke_pick_member(id.into());
             if ui.get_detail().fraction >= 0. || ui.get_detail().member_key != id {

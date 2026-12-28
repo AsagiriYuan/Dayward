@@ -4,8 +4,6 @@ import { Theme, Action, Tabs, MemberMark, Row } from "controls.slint";
 component ProgressRing inherits Rectangle {
     in property <Row> item;
     in property <float> reveal;
-    out property <bool> inspecting:inspect.has-hover && root.item.fraction>=0;
-    inspect:=TouchArea {}
     private property <float> ratio: max(0,root.item.fraction);
     animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
     private property <float> arc: min(0.9999,root.ratio * root.reveal);
@@ -30,23 +28,22 @@ component ProgressRing inherits Rectangle {
     }
     private property <bool> compact:self.width<142px;
     private property <bool> active:root.item.days>0;
-    private property <bool> numeric:root.active || root.inspecting;
     accessible-role:text;
-    accessible-label:item.remaining + (item.fraction>=0 ? "，周期剩余 "+item.percent+"%" : "");
+    accessible-label:root.item.remaining;
     VerticalLayout {
         alignment:center;spacing:1px;
         Text {
             height:root.compact ? 18px : 23px;
-            text:root.inspecting ? "周期剩余" : root.active ? "还剩" : root.item.expired ? "已到期" : "订阅状态";
+            text:root.active ? "还剩" : root.item.expired ? "已到期" : "订阅状态";
             color:Theme.muted;font-size:root.compact ? 12px : 14px;
             horizontal-alignment:center;vertical-alignment:center;
         }
         Text {
             height:root.compact ? 33px : 54px;
-            text:root.inspecting ? root.item.percent+"%" : root.active ? root.item.days+" 天"
+            text:root.active ? root.item.days+" 天"
                 : root.item.expired ? (0 - root.item.days)+" 天" : root.item.remaining;
             font-size:(clamp(root.width*0.19,22px,40px)) * (root.item.days>9999 || root.item.days< -9999 ? 0.56
-                : !root.numeric || root.item.days>99 ? 0.72 : 1);
+                : !root.active || root.item.days>99 ? 0.72 : 1);
             font-weight:700;color:root.item.soon ? Theme.warn : Theme.ink;
             horizontal-alignment:center;vertical-alignment:center;
         }
