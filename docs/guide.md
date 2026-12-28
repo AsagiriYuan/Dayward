@@ -8,7 +8,7 @@
 
 在「我的订阅」点「添加订阅」，选平台或填写名称，再点到期日期。用鼠标滚轮、方向键或点击相邻数字调整年月日，跨月时自动校正天数。也可以填开通日期，按天、月或年推算到期日。选填「订阅实付」后，账本会自动汇总。
 
-编辑订阅时，如果还有未保存的更改，关闭窗口或从托盘退出会先询问是否放弃。点「继续编辑」保留当前输入。草稿只保存在当前窗口，需保存后才会写入存档。
+编辑订阅时，如果还有未保存的更改，关闭窗口或从托盘退出会先询问是否放弃。点「继续编辑」保留当前输入。草稿只保存在当前窗口，需保存后才会写入存档。[查看关闭时的确认栏](screenshots/studio/renew-close-small.png)
 
 用搜索框或「全部 / 即将到期 / 已到期」筛选列表。展开侧栏「到期月历」，点击带标记的日期查看当天到期的订阅。选中订阅可查看详情，点「编辑」修改资料，点「记录续费」追加一期。删除订阅会同时删除该项消费记录。
 
@@ -16,7 +16,7 @@
 
 在「设置 → 通用」选择浅色、深色、跟随系统或跟随时间。跟随时间时，07:00 至 19:00 使用浅色。在同一页的「背景与材质」分组可分别设置主窗口和桌面卡，系统无法启用 Acrylic 时回退到纯色。
 
-[订阅详情](screenshots/studio/detail-pinned.png) · [小窗口](screenshots/studio/studio-narrow.png) · [通用设置](screenshots/studio/preferences-compact.png) · [日期轮盘](screenshots/studio/wheel-small.png) · [到期日历](screenshots/studio/calendar.png) · [消费账本](screenshots/studio/ledger.png)
+[订阅详情](screenshots/studio/detail-pinned.png) · [小窗口](screenshots/studio/studio-narrow.png) · [通用设置](screenshots/studio/preferences-compact.png) · [日期轮盘](screenshots/studio/wheel-small.png) · [到期月历](screenshots/studio/calendar.png) · [消费账本](screenshots/studio/ledger.png)
 
 ## 桌面组件
 
@@ -54,7 +54,7 @@
 
 点侧栏「消费账本」，查看每项订阅的累计实付和笔数。点会员可查看当期实付和历次记录。统计包含已到期会员，不受看板筛选影响。删除会员会移除这项会员的全部消费记录，想保留统计时让会员自然到期即可。
 
-金额只来自手动输入，不按周期估价。金额有误时，日期轮盘会收起，光标回到金额栏。循日可以读取格式 1 和 2，保存带有消费记录的存档时会升级到格式 3。升级前请先导出备份，旧程序无法打开新格式。
+金额只来自手动输入，不按周期估价。金额有误时，日期轮盘会收起，光标回到金额栏。循日可以读取格式 1 和 2，保存带有消费记录的存档时会升级到格式 3。升级前请先导出备份，v0.1.0-preview.1 无法打开格式 3。
 
 ## 记录续费
 

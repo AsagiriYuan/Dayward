@@ -25,7 +25,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 2. 在「我的订阅」点「添加订阅」，选平台或输入名称，用日期轮盘指定到期日。补填开通日期后，外圈会显示剩余进度。
 3. 选中订阅查看详情，续费时点「记录续费」。想把倒计时放到桌面，在「桌面组件」选最多三项，打开「显示桌面卡」。
 
-| 深色模式 | 到期日历 |
+| 深色模式 | 到期月历 |
 | :---: | :---: |
 | ![深色订阅详情](docs/screenshots/studio/studio-dark.png) | ![展开侧栏日历](docs/screenshots/studio/calendar.png) |
 
@@ -40,11 +40,20 @@ Windows 11 x64 · 本地存储 · 无需登录
 | :---: | :---: |
 | ![按订阅查看实付](docs/screenshots/studio/ledger.png) | ![选择桌面卡](docs/screenshots/studio/widgets-light.png) |
 
-截图来自 Windows 原生程序，使用示例数据。[日期轮盘](docs/screenshots/studio/wheel-small.png) · [开发计划](docs/studio/README.md)
+<details>
+<summary>小窗口里的日期选择与续费</summary>
+
+| 滚动选择到期日 | 确认续费前核对金额 |
+| :---: | :---: |
+| ![日期轮盘](docs/screenshots/studio/wheel-small.png) | ![续费日期与实付金额](docs/screenshots/studio/renew-small.png) |
+
+</details>
+
+截图来自 Windows 原生程序，使用示例数据。[开发计划](docs/studio/README.md)
 
 ## 数据与升级
 
-循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。支持读取格式 1、2 和 3。带有消费记录的存档会升级到格式 3，旧程序无法打开。
+循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。支持读取格式 1、2 和 3。带有消费记录的存档会升级到格式 3，v0.1.0-preview.1 无法打开。
 
 升级前在「设置 → 备份与恢复」导出备份，从托盘退出循日后再替换程序。「仅补充」按编号去重并预览累计金额变化。发生冲突时默认保留本机金额，旧备份请先核对同名会员。详见[备份与恢复](docs/guide.md#备份与恢复)。
 
