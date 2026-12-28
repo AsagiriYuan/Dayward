@@ -8,7 +8,7 @@
 
 Windows 11 x64 · 本地存储 · 无需登录
 
-[公开发行记录](https://github.com/AsagiriYuan/Dayward/releases)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
+[下载 Windows 候选版](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.2.0-rc.1)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
 
 [![Windows](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml/badge.svg?branch=main)](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-21644e)](LICENSE)
@@ -17,7 +17,9 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**Studio · v0.2.0-rc.1** 正在本地验收。上方发行记录包含旧版本，下载前请核对版本号。要体验本页界面，可用当前分支的源码[本地构建](#从源码构建)。升级前请先[导出备份](#数据与升级)，并从托盘退出旧版。
+**Studio · v0.2.0-rc.1** 是 Windows 11 x64 预发布版。[下载 ZIP](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip) · [SHA-256 校验文件](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip.sha256) · [历史版本](https://github.com/AsagiriYuan/Dayward/releases)
+
+升级前请先[导出备份](#数据与升级)，并从托盘退出旧版。完整解压后再运行，新旧版本共用同一份本机存档。
 
 ## 记下一个日期就能开始
 
