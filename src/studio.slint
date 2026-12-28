@@ -10,26 +10,56 @@ component ProgressRing inherits Rectangle {
     animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
     private property <float> arc: min(0.9999,root.ratio * root.reveal);
     private property <color> tone: root.item.soon ? Theme.due-progress : Theme.accent;
-    if root.item.fraction>=0: Rectangle {
-        border-radius:self.width/2; border-width:self.width*0.056;
-        border-color:root.tone.with-alpha(0.18);
+    if root.item.fraction<0: Rectangle {
+        border-radius:self.width/2;background:Theme.field;
     }
-    if root.item.fraction>=0 && root.arc>0: Path {
+    // Keep the stroke transform identical for the track and the live arc.
+    for sweep-ratio[i] in [0.9999,root.arc]: Path {
+        visible:root.item.fraction>=0 && sweep-ratio>0;
         width:parent.width;height:parent.height;
         viewbox-width:100;viewbox-height:100;
-        stroke:root.tone;stroke-width:self.width*0.056;stroke-line-cap:round;
-        MoveTo { x:50; y:2.8; }
+        stroke:i==0 ? root.tone.with-alpha(0.16) : root.tone;
+        stroke-width:self.width*0.053;stroke-line-cap:round;
+        MoveTo { x:50; y:0; }
         ArcTo {
-            radius-x:47.2;radius-y:47.2;
-            x:50 + 47.2*sin(root.arc*360deg);
-            y:50 - 47.2*cos(root.arc*360deg);
-            sweep:true;large-arc:root.arc>0.5;
+            radius-x:50;radius-y:50;
+            x:50 + 50*sin(sweep-ratio*360deg);
+            y:50 - 50*cos(sweep-ratio*360deg);
+            sweep:true;large-arc:sweep-ratio>0.5;
         }
     }
-    MemberMark {
-        side:parent.width*0.59;height:self.side;badge:root.item.badge;
-        x:(parent.width - self.width)/2;y:self.x;
+    private property <bool> compact:self.width<142px;
+    private property <bool> active:root.item.days>0;
+    private property <bool> numeric:root.active || root.inspecting;
+    accessible-role:text;
+    accessible-label:item.remaining + (item.fraction>=0 ? "，周期剩余 "+item.percent+"%" : "");
+    VerticalLayout {
+        alignment:center;spacing:1px;
+        Text {
+            height:root.compact ? 18px : 23px;
+            text:root.inspecting ? "周期剩余" : root.active ? "还剩" : root.item.expired ? "已到期" : "订阅状态";
+            color:Theme.muted;font-size:root.compact ? 12px : 14px;
+            horizontal-alignment:center;vertical-alignment:center;
+        }
+        Text {
+            height:root.compact ? 33px : 54px;
+            text:root.inspecting ? root.item.percent+"%" : root.active ? root.item.days+" 天"
+                : root.item.expired ? (0 - root.item.days)+" 天" : root.item.remaining;
+            font-size:(clamp(root.width*0.19,22px,40px)) * (root.item.days>9999 || root.item.days< -9999 ? 0.56
+                : !root.numeric || root.item.days>99 ? 0.72 : 1);
+            font-weight:700;color:root.item.soon ? Theme.warn : Theme.ink;
+            horizontal-alignment:center;vertical-alignment:center;
+        }
     }
+}
+
+component TermDate inherits VerticalLayout {
+    in property <string> caption;
+    in property <string> value;
+    in property <bool> compact;
+    alignment:center;spacing:3px;
+    Text {text:root.caption;font-size:12px;color:Theme.muted;horizontal-alignment:center;}
+    Text {text:root.value;font-size:root.compact ? 14px : 16px;font-weight:600;color:Theme.ink;horizontal-alignment:center;}
 }
 
 component SubscriptionRow inherits Rectangle {
@@ -164,46 +194,66 @@ export component Studio inherits Rectangle {
             color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
         }
         if root.rows.length>0:VerticalLayout {
-            padding-left:max((parent.width - 520px)/2,root.tight ? 16px : 24px);padding-right:self.padding-left;
-            padding-top:root.short-view ? 8px : clamp(root.height*0.03,14px,24px);
-            spacing:root.short-view ? 9px : clamp(root.height*0.022,11px,16px);
+            padding-left:max((parent.width - 500px)/2,root.tight ? 16px : 24px);
+            padding-right:self.padding-left;
+            padding-top:root.short-view ? 6px : root.tight ? 16px : 22px;
+            spacing:root.short-view ? 7px : root.tight ? 12px : 18px;
             HorizontalLayout {
-                height:36px;
-                if root.single:Action {width:58px;label:"返回";clicked=>{root.opened=false;}}
-                Rectangle {horizontal-stretch:1;}
-                Action {width:62px;label:"编辑";clicked=>{root.edit();}}
-            }
-            Rectangle {
-                height:root.short-view ? 76px : clamp(root.height*0.34,168px,252px);
-                ring:=ProgressRing {
-                    width:root.short-view ? 70px : clamp(parent.height - 88px,80px,122px);height:self.width;
-                    x:root.short-view ? 0px : (parent.width - self.width)/2;y:root.short-view ? 3px : (parent.height - self.height - 74px)/2;
-                    item:root.detail;reveal:root.reveal;
-                }
-                detail-name:=Text {
-                    x:root.short-view ? 85px : (parent.width - self.width)/2;
-                    width:root.short-view ? parent.width - 85px : min(parent.width,364px);
-                    y:root.short-view ? 0px : ring.y + ring.height + 6px;
-                    height:root.tight ? 48px : 56px;
-                    font-size:root.short-view ? 17px : root.tight ? 18px : 20px;
-                    font-weight:700;color:Theme.ink;
-                    vertical-alignment:center;horizontal-alignment:root.short-view ? left : center;
+                height:root.short-view ? 46px : root.tight ? 52px : 56px;
+                spacing:root.short-view ? 8px : 12px;
+                if root.single:Rectangle {width:54px; Action {y:(parent.height - self.height)/2;label:"返回";clicked=>{root.opened=false;}}}
+                MemberMark {side:root.short-view ? 34px : 44px;badge:root.detail.badge;}
+                Text {
+                    horizontal-stretch:1;min-width:0px;
+                    font-size:root.short-view ? 16px : root.tight ? 18px : 20px;
+                    font-weight:700;color:Theme.ink;vertical-alignment:center;
                     text:root.detail.label;wrap:word-wrap;overflow:elide;
                     accessible-label:root.detail.label;
                 }
-                Text {x:detail-name.x;width:detail-name.width;y:detail-name.y + detail-name.height;height:22px;
-                    font-size:14px;color:Theme.muted;horizontal-alignment:root.short-view ? left : center;
-                    text:ring.inspecting ? "剩余 "+root.detail.percent+"%" : root.detail.remaining;}
+                Rectangle {width:56px; Action {y:(parent.height - self.height)/2;label:"编辑";clicked=>{root.edit();}}}
             }
             Rectangle {
-                height:root.short-view ? 144px : clamp(root.height*0.32,164px,204px);border-radius:17px;background:Theme.surface;
-                for title[i] in ["到期日期","开通日期","累计实付","桌面组件"]: Rectangle {
-                    x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/4;
-                    if i>0: Rectangle {y:0px;height:1px;background:Theme.line;}
-                    Text {x:0px;width:parent.width;horizontal-alignment:left;text:title;color:Theme.muted;font-size:14px;vertical-alignment:center;}
-                    if i<3:Text {x:0px;width:parent.width;text:i==0 ? root.detail.date : i==1 ? root.detail.start-label : root.detail.paid=="" ? "未记录" : "¥ " + root.detail.paid;
-                        color:Theme.ink;font-size:14px;horizontal-alignment:right;vertical-alignment:center;}
-                    if i==3:Action {x:parent.width - 96px;y:(parent.height - self.height)/2;width:96px;control-height:30px;
+                height:root.short-view ? clamp(root.height - 220px,126px,196px) : clamp(root.height*0.45,224px,338px);
+                border-radius:18px;background:Theme.surface;
+                ring:=ProgressRing {
+                    width:root.short-view ? min(parent.height - 22px,134px) : parent.height - 104px;
+                    height:self.width;
+                    x:((root.short-view ? parent.width/2 : parent.width) - self.width)/2;
+                    y:root.short-view ? (parent.height - self.height)/2 : 18px;
+                    item:root.detail;reveal:root.reveal;
+                }
+                if !root.short-view:Path {
+                    x:(parent.width - 24px)/2;y:parent.height - 46px;
+                    width:24px;height:12px;viewbox-width:24;viewbox-height:12;
+                    commands:"M1 6H22M16 1L22 6L16 11";stroke:Theme.muted;stroke-width:1.4px;stroke-line-cap:round;
+                }
+                for caption[i] in ["开通日期","到期日期"]:TermDate {
+                    x:root.short-view ? parent.width/2 : parent.width*i/2;
+                    y:root.short-view ? parent.height*(0.25 + 0.5*i) - self.height/2 : parent.height - 67px;
+                    width:parent.width/2;height:50px;
+                    caption:caption;value:i==0 ? root.detail.start-label : root.detail.date;
+                    compact:root.tight;
+                }
+            }
+            Rectangle {
+                height:root.short-view ? 78px : root.tight ? 92px : 110px;
+                border-radius:16px;background:Theme.surface;
+                for title[i] in ["累计实付","桌面组件"]: Rectangle {
+                    x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/2;
+                    if i>0: Rectangle {x:30px;width:parent.width - self.x;y:0px;height:1px;background:Theme.line;}
+                    Path {
+                        x:0px;y:(parent.height - self.height)/2;width:19px;height:19px;
+                        viewbox-width:24;viewbox-height:24;stroke-width:1.6px;stroke:Theme.muted;
+                        commands:i==0 ? "M3 7V6Q3 4 5 4H17Q19 4 19 6V8M3 7Q3 8 5 8H20Q22 8 22 10V18Q22 20 20 20H5Q3 20 3 18ZM22 12H17A2 2 0 0 0 17 16H22"
+                            : "M5 4H19Q22 4 22 7V15Q22 18 19 18H5Q2 18 2 15V7Q2 4 5 4ZM12 18V21M7 21H17";
+                    }
+                    Text {x:30px;width:76px;text:title;color:Theme.ink;font-size:14px;vertical-alignment:center;}
+                    if i==0:Text {
+                        x:108px;width:parent.width - self.x;text:root.detail.paid=="" ? "未记录" : "¥ " + root.detail.paid;
+                        color:root.detail.paid=="" ? Theme.muted : Theme.ink;font-size:14px;
+                        horizontal-alignment:right;vertical-alignment:center;overflow:elide;
+                    }
+                    if i==1:Action {x:parent.width - 86px;y:(parent.height - self.height)/2;width:86px;control-height:30px;
                         selected:root.detail.pinned;label:root.detail.pinned ? "已选择" : "选择此项";clicked=>{root.pin();}}
                 }
             }

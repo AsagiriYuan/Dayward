@@ -136,7 +136,7 @@ fn check_studio(ui: Board, card: Card) {
             return abort_probe("detail did not follow the selected subscription".into());
         }
         for expected in [true, false] {
-            board_click(&ui, 1030., 521.);
+            board_click(&ui, 1030., 534.);
             if ui.get_detail().member_key != "2"
                 || ui.get_detail().pinned != expected
                 || store::load()
@@ -154,13 +154,26 @@ fn check_studio(ui: Board, card: Card) {
                 save_billing_shot(&ui, "detail-pinned");
             }
         }
-        board_click(&ui, 1060., 41.);
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(861., 228.),
+            });
+        save_billing_shot(&ui, "detail-percent");
+        for (id, name) in [("4", "detail-undated"), ("6", "detail-expired")] {
+            ui.invoke_pick_member(id.into());
+            if ui.get_detail().fraction >= 0. || ui.get_detail().member_key != id {
+                return abort_probe("unknown or expired term retained progress".into());
+            }
+            save_billing_shot(&ui, name);
+        }
+        ui.invoke_pick_member(chosen.member_key.clone());
+        board_click(&ui, 1060., 50.);
         if !ui.get_editing() || ui.get_member_name() != chosen.label || ui.get_renewing() {
             return abort_probe("detail edit targeted the wrong subscription".into());
         }
         save_billing_shot(&ui, "edit-wide");
         send_key(&ui, slint::platform::Key::Escape);
-        board_click(&ui, 850., 585.);
+        board_click(&ui, 850., 602.);
         if !ui.get_renewing() || ui.get_member_name() != chosen.label {
             return abort_probe("detail renewal targeted the wrong subscription".into());
         }
@@ -219,7 +232,7 @@ fn check_studio(ui: Board, card: Card) {
                 ui.set_more_options(true);
                 save_billing_shot(&ui, "options");
                 ui.set_editing(false);
-                board_click(&ui, 575., 488.);
+                board_click(&ui, 575., 474.);
                 if !ui.get_renewing() {
                     return abort_probe("compact renewal action unreachable".into());
                 }

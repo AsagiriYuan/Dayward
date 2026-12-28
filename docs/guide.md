@@ -10,9 +10,11 @@
 
 用搜索框或「全部 / 即将到期 / 已到期」筛选列表。展开侧栏「到期日历」，点击带标记的日期查看当天到期的订阅。选中订阅可查看详情，点「编辑」修改资料，点「记录续费」追加一期。删除订阅会同时删除该项消费记录。
 
+进度环中间显示剩余天数，鼠标悬停可查看周期剩余百分比。未填开通日、尚未开通或已过期时，只显示倒计时或状态。
+
 在「设置 → 通用」选择浅色、深色、跟随系统或跟随时间。跟随时间时，07:00 至 19:00 使用浅色。在同一页的「背景与材质」分组可分别设置主窗口和桌面卡，系统无法启用 Acrylic 时回退到纯色。
 
-[订阅详情](screenshots/studio/detail-pinned.png) · [通用设置](screenshots/studio/preferences-compact.png) · [日期轮盘](screenshots/studio/wheel-small.png) · [到期日历](screenshots/studio/calendar.png) · [消费账本](screenshots/studio/ledger.png)
+[订阅详情](screenshots/studio/detail-pinned.png) · [剩余比例](screenshots/studio/detail-percent.png) · [小窗口](screenshots/studio/studio-narrow.png) · [通用设置](screenshots/studio/preferences-compact.png) · [日期轮盘](screenshots/studio/wheel-small.png) · [到期日历](screenshots/studio/calendar.png) · [消费账本](screenshots/studio/ledger.png)
 
 ## 桌面组件
 
