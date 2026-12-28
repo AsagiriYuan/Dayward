@@ -11,45 +11,67 @@ if ($PackageExecutable) {
     Write-Host 'Testing isolated benchmark build only (not the ZIP)'
 }
 
-# Address only the native recovery dialog owned by the process we started.
-if (!('DaywardRecoveryDialog' -as [type])) {
+# Address only the native startup dialog owned by the process we started.
+if (!('DaywardStartupDialog' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-public static class DaywardRecoveryDialog {
+public static class DaywardStartupDialog {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint owner);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
-    public static bool Answer(IntPtr hwnd, uint pid, bool yes) {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int size);
+    public static bool HasError(IntPtr hwnd, string expected) {
+        var text = new System.Text.StringBuilder(2048);
+        var label = IntPtr.Zero;
+        while ((label = FindWindowExW(hwnd, label, "Static", null)) != IntPtr.Zero) {
+            if (GetWindowTextW(label, text, text.Capacity) > 0 && text.ToString().Contains(expected)) return true;
+        }
+        return false;
+    }
+    public static bool Answer(IntPtr hwnd, uint pid, int buttonId) {
         uint owner;
         GetWindowThreadProcessId(hwnd, out owner);
         if (owner != pid) return false;
-        var button = GetDlgItem(hwnd, yes ? 6 : 7);
+        var button = GetDlgItem(hwnd, buttonId);
         return button != IntPtr.Zero && PostMessageW(button, 0x00F5, IntPtr.Zero, IntPtr.Zero);
     }
 }
 "@
 }
 
-function Invoke-DaywardStartup([string]$Local, [string]$Answer) {
+function Invoke-DaywardStartup([string]$Local, [string]$Answer, [string]$ExpectedError) {
     $envs = @{LOCALAPPDATA=$Local}
     if (!$PackageExecutable) { $envs.DAYWARD_BENCH_PROFILE = $Local }
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $app = Start-Process -FilePath $exe -WorkingDirectory $Local -WindowStyle Hidden -Environment $envs -PassThru
+    $options = @{}
+    if ($Answer -eq 'quiet') { $options.ArgumentList = @('--login','--quiet') }
+    $app = Start-Process @options -FilePath $exe -WorkingDirectory $Local -WindowStyle Hidden -Environment $envs -PassThru
     try {
         $answered = $false
         while ($clock.Elapsed.TotalSeconds -lt 12) {
             Start-Sleep -Milliseconds 40
             $app.Refresh()
             if ($app.HasExited) {
-                if ($answered -and $Answer -eq 'cancel' -and $app.ExitCode -eq 0) { return }
+                if ($app.ExitCode -eq 0 -and ($Answer -eq 'quiet' -or
+                    ($answered -and $Answer -in 'cancel','error'))) { return }
                 throw "Unexpected exit ($($app.ExitCode))"
             }
-            if ($Answer -and !$answered -and $app.MainWindowTitle -eq '循日｜恢复会员存档') {
-                $answered = [DaywardRecoveryDialog]::Answer($app.MainWindowHandle,$app.Id,($Answer -eq 'restore'))
+            if ($Answer -eq 'quiet' -and $app.MainWindowHandle -ne [IntPtr]::Zero) {
+                throw "Quiet startup showed a window: $($app.MainWindowTitle)"
+            }
+            if (!$answered -and $Answer -in 'cancel','restore' -and $app.MainWindowTitle -eq '循日｜恢复会员存档') {
+                $button = if ($Answer -eq 'restore') { 6 } else { 7 }
+                $answered = [DaywardStartupDialog]::Answer($app.MainWindowHandle,$app.Id,$button)
+            }
+            if (!$answered -and $Answer -eq 'error' -and $app.MainWindowTitle -ceq '循日 Dayward') {
+                if ([DaywardStartupDialog]::HasError($app.MainWindowHandle,$ExpectedError)) {
+                    $answered = $app.CloseMainWindow()
+                }
             }
             if ($app.MainWindowTitle -ceq '循日｜Dayward') {
-                if ($Answer -and (!$answered -or $Answer -eq 'cancel')) { throw 'Unexpected board during recovery' }
+                if ($Answer -and (!$answered -or $Answer -ne 'restore')) { throw 'Unexpected board during recovery' }
                 Start-Sleep -Milliseconds 500
                 if (!$app.Responding -or !$app.CloseMainWindow() -or !$app.WaitForExit(5000) -or $app.ExitCode -ne 0) {
                     throw 'Board failed to respond or exit cleanly'
@@ -64,9 +86,15 @@ function Invoke-DaywardStartup([string]$Local, [string]$Answer) {
     }
 }
 
+function Get-ProfileSnapshot([string]$Folder) {
+    return (Get-ChildItem -LiteralPath $Folder -File -Force | Sort-Object Name | ForEach-Object {
+        $_.Name + '=' + (Get-FileHash -LiteralPath $_.FullName).Hash
+    }) -join "`n"
+}
+
 $temp = [IO.Directory]::CreateTempSubdirectory('dayward-startup-')
 try {
-    foreach ($case in 'empty','preview-1','format-2','format-3','corrupt','missing') {
+    foreach ($case in 'empty','preview-1','format-2','format-3','corrupt','missing','unsupported','both-damaged') {
         Write-Host "Checking $case"
         $local = Join-Path $temp.FullName "循日 测试 $case"
         $data = Join-Path $local 'Dayward'
@@ -78,7 +106,7 @@ try {
             continue
         }
         New-Item -ItemType Directory -Path $data | Out-Null
-        $recovery = $case -in 'corrupt','missing'
+        $recovery = $case -in 'corrupt','missing','unsupported','both-damaged'
         $fixture = if ($recovery) { 'format-3' } else { $case }
         $dest = if ($recovery) { $backup } else { $save }
         $raw = Get-Content -Raw -LiteralPath "$PSScriptRoot/../tests/fixtures/$fixture.json"
@@ -91,15 +119,24 @@ try {
         else { Copy-Item -LiteralPath "$PSScriptRoot/../tests/fixtures/$fixture.json" -Destination $dest }
         $before = (Get-FileHash $dest).Hash
         if ($recovery) {
-            if ($case -eq 'corrupt') {
+            if ($case -eq 'unsupported') {
+                [IO.File]::WriteAllText($save,'{"version":999,"members":[]}')
+            } elseif ($case -ne 'missing') {
                 [IO.File]::WriteAllText($save,'{"version":3,"members":[')
-                $bad = (Get-FileHash $save).Hash
             }
-            Invoke-DaywardStartup $local 'cancel'
-            if ((Get-FileHash $backup).Hash -ne $before -or
-                ($case -eq 'corrupt' -and (Get-FileHash $save).Hash -ne $bad) -or
-                ($case -eq 'missing' -and (Test-Path $save)) -or
-                (Get-ChildItem $data -Filter 'members.corrupt-*')) { throw 'Cancel changed data' }
+            if ($case -eq 'both-damaged') { [IO.File]::WriteAllText($backup,'{"version":') }
+            $blocked = $case -in 'unsupported','both-damaged'
+            $manual = if ($blocked) { 'error' } else { 'cancel' }
+            $expectedError = if ($case -eq 'unsupported') { '存档版本 999 不受支持' } else { '没有可恢复的备份' }
+            $baseline = Get-ProfileSnapshot $data
+            foreach ($answer in 'quiet',$manual) {
+                Invoke-DaywardStartup $local $answer $expectedError
+                if ((Get-ProfileSnapshot $data) -cne $baseline) {
+                    throw "$case changed files during $answer"
+                }
+            }
+            if ($blocked) { continue }
+            if ($case -eq 'corrupt') { $bad = (Get-FileHash $save).Hash }
             Invoke-DaywardStartup $local 'restore'
             $archives = @(Get-ChildItem $data -Filter 'members.corrupt-*')
             if ((Get-FileHash $backup).Hash -ne $before -or (Get-FileHash $save).Hash -ne $before -or
