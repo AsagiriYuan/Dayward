@@ -26,7 +26,9 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 
 ### 从 ZIP 验证首次启动和升级
 
-在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本先核验 ZIP，再将其解压到带空格和中文的临时路径，分别用空目录、模拟 Preview 1 和格式 2 的存档启动，核对窗口响应、正常退出和旧存档哈希。启动检查不自动保存修改。格式升级、金额与备份内容由 `cargo test --locked --release upgrade_preview_profiles` 验证。此步骤复用本机系统环境，不能替代干净虚拟机安装。
+在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本校验 ZIP 后解压到含空格的中文目录，调用 `Test-Startup.ps1`。测试覆盖空目录、Preview 1、格式 2、格式 3、损坏主档和缺失主档。格式 3 样本在临时副本中关闭提醒，避免关闭窗口后驻留托盘。脚本核对主窗口、响应、正常退出和文件哈希。恢复测试会对测试进程的确认框分别选择取消和恢复，再次启动检查结果。实际写入升级与金额由 `cargo test --locked --release upgrade_preview_profiles` 验证。
+
+已有实例仍在使用时，可先运行 `./scripts/New-BenchmarkBuild.ps1`，成功后运行 `./scripts/Test-Startup.ps1`。此模式使用隔离的单实例标识、托盘和登录启动注册表路径。每次修改应用后重新构建隔离版。结果单独记录，正式包启动和全新 Windows 验收仍需另测。
 
 ### 原生专项
 

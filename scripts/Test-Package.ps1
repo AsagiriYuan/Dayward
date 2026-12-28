@@ -46,38 +46,7 @@ $temp = [IO.Directory]::CreateTempSubdirectory('dayward-qa-')
 try {
     $folder = Join-Path $temp.FullName '循日 Dayward'
     [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $file).Path, $folder)
-    foreach ($case in 'empty', 'preview-1', 'format-2') {
-        $local = Join-Path $temp.FullName $case
-        $data = Join-Path $local 'Dayward'
-        $save = Join-Path $data 'members.json'
-        New-Item -ItemType Directory -Path $local | Out-Null
-        if ($case -ne 'empty') {
-            New-Item -ItemType Directory -Path $data | Out-Null
-            Copy-Item -LiteralPath "$PSScriptRoot/../tests/fixtures/$case.json" -Destination $save
-            $before = (Get-FileHash -LiteralPath $save).Hash
-        }
-        $app = Start-Process -FilePath (Join-Path $folder 'dayward.exe') -WorkingDirectory $local -WindowStyle Hidden -Environment @{LOCALAPPDATA=$local} -PassThru
-        try {
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            do {
-                Start-Sleep -Milliseconds 100
-                $app.Refresh()
-                if ($app.HasExited) { throw "$case exited before showing the board" }
-                if ($clock.Elapsed.TotalSeconds -gt 10) { throw "$case did not show the board" }
-            } until ($app.MainWindowTitle -like '循日*Dayward*')
-            Start-Sleep -Milliseconds 500
-            if (!$app.Responding -or !$app.CloseMainWindow() -or !$app.WaitForExit(5000) -or $app.ExitCode -ne 0) {
-                throw "$case failed to close cleanly"
-            }
-        } finally {
-            if (!$app.HasExited) { Stop-Process -InputObject $app; $app.WaitForExit() }
-            $app.Dispose()
-        }
-        if ($case -ne 'empty' -and (Get-FileHash -LiteralPath $save).Hash -ne $before) {
-            throw "$case was rewritten on read"
-        }
-        Write-Host "Launch, response and clean exit passed for $case"
-    }
+    & "$PSScriptRoot/Test-Startup.ps1" -PackageExecutable (Join-Path $folder 'dayward.exe')
 } finally {
     if ($temp.Parent.FullName -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and $temp.Name.StartsWith('dayward-qa-')) {
         Remove-Item -LiteralPath $temp.FullName -Recurse -Force
