@@ -42,10 +42,12 @@ jobs:
           cargo test --release --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --release --locked
-      - name: Package and verify
+      - name: Build Windows ZIP
+        run: ./scripts/New-PreviewPackage.ps1
+      - name: Verify ZIP and test startup with isolated profiles
+        timeout-minutes: 5
         run: |
-          ./scripts/New-PreviewPackage.ps1
-          ./scripts/Test-Package.ps1
+          ./scripts/Test-Package.ps1 -SmokeTest
           ./scripts/New-ReleaseNotes.ps1 -Repository $env:GITHUB_REPOSITORY
       - uses: actions/upload-artifact@v4
         with:

@@ -162,7 +162,7 @@ $bench = @{ Isolated = $true }
 ## 发布步骤
 
 1. 更新 Cargo.toml、Cargo.lock、CHANGELOG.md、README 下载链接与校验示例。复核截图中只有示例数据。
-2. 推送 main 或提交合并请求。[Windows 工作流](../.github/workflows/windows-preview.yml)运行格式、Clippy、非交互测试、构建和 ZIP 校验，上传可下载的构建产物。手动运行仅构建。
+2. 推送 main 或提交合并请求。[Windows 工作流](../.github/workflows/windows-preview.yml)运行格式、Clippy、非交互测试和构建。Windows 构建机再从 ZIP 解压运行程序，执行八种启动场景。全部通过后才上传构建产物。手动运行仅构建。
 3. 在要发布的提交创建带注释的标签，格式为小写 v 加 Cargo.toml 中的完整版本。使用下面的命令推送新标签。
 
 ```powershell
