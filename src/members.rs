@@ -216,7 +216,23 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
     ui.set_discarding(false);
     let original = Draft::read(ui);
     let weak = ui.as_weak();
-    ui.on_draft_changed(move || Draft::read(&weak.unwrap()) != original);
+    ui.on_draft_changed(move || {
+        let ui = weak.unwrap();
+        if Draft::read(&ui) != original {
+            return true;
+        }
+        if ui.get_renewing() {
+            return !ui.get_renew_paid().is_empty() || ui.get_renew_preset() != 0;
+        }
+        if ui.get_choosing_icon() && ui.get_customizing() {
+            let (name, image) = original
+                .custom
+                .clone()
+                .unwrap_or_else(|| (original.name.clone(), Default::default()));
+            return ui.get_platform_name() != name || ui.get_platform_draft().payload != image;
+        }
+        false
+    });
     ui.set_editing(true);
 }
 

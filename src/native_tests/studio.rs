@@ -348,6 +348,16 @@ fn narrow_keyboard(ui: Board) {
         ui.invoke_bill_action("1".into(), 2);
         ui.set_renew_paid("2.11".into());
         save_billing_shot(&ui, "renew-small");
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        if !ui.window().is_visible() || !ui.get_discarding() {
+            return abort_probe("close lost the pending renewal".into());
+        }
+        save_billing_shot(&ui, "renew-close-small");
+        board_click(&ui, 402., 312.);
+        if ui.get_discarding() || !ui.get_renewing() || ui.get_renew_paid() != "2.11" {
+            return abort_probe("continue lost the pending payment".into());
+        }
         if !ui.get_renewing()
             || ui.invoke_projected_total(ui.get_paid_amount(), ui.get_renew_paid())
                 != "续费后累计 ¥ 31.00"

@@ -628,7 +628,11 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
             }
             tray::Action::Hide => {}
             tray::Action::Exit => {
-                let _ = slint::quit_event_loop();
+                if ui.invoke_confirm_close(true) {
+                    card.invoke_manage();
+                } else {
+                    let _ = slint::quit_event_loop();
+                }
             }
         }
     })
@@ -661,8 +665,20 @@ fn run_with_launch(launch: login::Launch) -> Result<(), Box<dyn std::error::Erro
         launch,
     );
     let weak = ui.as_weak();
+    ui.on_finish_close(move |quit| {
+        if quit {
+            let _ = slint::quit_event_loop();
+        } else if let Some(ui) = weak.upgrade() {
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        }
+    });
+    let weak = ui.as_weak();
     ui.window().on_close_requested(move || {
         if let Some(ui) = weak.upgrade() {
+            if ui.invoke_confirm_close(false) {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
             if !ui.get_desktop_visible() && !ui.get_reminders_enabled() {
                 let _ = slint::quit_event_loop();
             } else if !ui.invoke_sync_tray() && !ui.get_desktop_visible() {

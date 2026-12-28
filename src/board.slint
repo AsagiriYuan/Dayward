@@ -274,6 +274,8 @@ component PinRow inherits Rectangle {
     hit:=TouchArea {enabled:root.available; clicked=>{root.toggle();}}
 }
 
+enum DismissTarget { editor, window, exit }
+
 export component Board inherits Window {
  in property <int> scheme;
  private property <ColorScheme> palette-scheme: root.scheme == 0 ? ColorScheme.light : root.scheme == 1 ? ColorScheme.dark : ColorScheme.unknown;
@@ -464,11 +466,31 @@ export component Board inherits Window {
  callback local-date()->DateParts;
  callback draft-changed()->bool;
  in-out property <bool> discarding;
+ private property <DismissTarget> dismiss-target;
+ callback finish-close(bool);
+ function ask-discard(target: DismissTarget) {
+     root.dismiss-target=target;
+     root.confirming=false;
+     root.discarding=true;
+     navigation-keys.focus();
+ }
  function cancel-editor() {
      root.message="";
-     root.confirming=false;
-     if root.draft-changed() {root.discarding=true;}
+     if root.draft-changed() {root.ask-discard(DismissTarget.editor);}
      else {root.editing=false;}
+ }
+ public function confirm-close(quit: bool) -> bool {
+     if !root.editing || !root.draft-changed() { return false; }
+     root.ask-discard(quit ? DismissTarget.exit : DismissTarget.window);
+     return true;
+ }
+ public function discard-draft() {
+     if !root.discarding {return;}
+     root.discarding=false;
+     root.editing=false;
+     if root.dismiss-target!=DismissTarget.editor {
+         root.finish-close(root.dismiss-target==DismissTarget.exit);
+     }
  }
  pure callback period-preview(DateParts,string,int) -> string;
  callback begin-renewal();
@@ -964,7 +986,9 @@ export component Board inherits Window {
            if root.renewing:MemberMark {side:28px;badge:root.draft-icon;}
            if root.renewing:Text {width:156px;text:root.member-name;color:Theme.muted;overflow:elide;vertical-alignment:center;}
        }
- if root.editing && root.renewing: ScrollView {
+ editor-body:=FocusScope {
+     vertical-stretch:1;enabled:!root.discarding;
+ if root.renewing: ScrollView {
      vertical-stretch: 1;
      VerticalLayout {
          alignment:LayoutAlignment.start; padding-right:12px; padding-bottom:12px;
@@ -1017,7 +1041,7 @@ export component Board inherits Window {
          }
      }
  }
- if root.editing && root.choosing-icon && root.customizing: ScrollView {
+ if root.choosing-icon && root.customizing: ScrollView {
      vertical-stretch:1;
      VerticalLayout {
          alignment:LayoutAlignment.start; padding-right:12px;
@@ -1047,7 +1071,7 @@ export component Board inherits Window {
          }
      }
  }
- if root.editing && root.choosing-icon && !root.customizing: ScrollView {
+ if root.choosing-icon && !root.customizing: ScrollView {
      vertical-stretch:1;
      VerticalLayout {
          alignment:LayoutAlignment.start; padding-right:12px;
@@ -1091,9 +1115,7 @@ export component Board inherits Window {
          }
      }
  }
- if root.editing && !root.renewing && !root.choosing-icon: editor-body:=FocusScope {
-     vertical-stretch:1;enabled:!root.discarding;
-     editor-scroll:=ScrollView {
+ if !root.renewing && !root.choosing-icon: editor-scroll:=ScrollView {
      x:0px;y:0px;width:parent.width;height:parent.height;
      vertical-stretch: 1;
      private property <bool> picking:root.tight-form && root.open-date!=0;
@@ -1216,7 +1238,7 @@ export component Board inherits Window {
                  }
              }
          }
-         if root.choosing-icon: HorizontalLayout {
+         if root.choosing-icon && !root.discarding: HorizontalLayout {
              Text { text:root.customizing ? (root.member-name=="" || (root.icon-key=="custom" && root.member-name==root.custom-icon.title) ? "自动填入会员名称" : "保留已有会员名称") : "保存会员后生效";
                  color:Theme.muted; vertical-alignment:center; font-size:12px;wrap:word-wrap;horizontal-stretch:1; }
              Action { width:82px;label:"返回";clicked=>{root.back-from-icons();} }
@@ -1224,8 +1246,8 @@ export component Board inherits Window {
          }
          if root.discarding: HorizontalLayout {
              spacing:6px;
-             Text {text:"放弃未保存的更改？";color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;}
-             Action {width:94px;label:"放弃更改";clicked=>{root.editing=false;root.discarding=false;}}
+             Text {text:root.dismiss-target==DismissTarget.exit ? "放弃更改并退出循日？" : root.dismiss-target==DismissTarget.window ? "放弃更改并关闭窗口？" : "放弃未保存的更改？";color:Theme.ink;vertical-alignment:center;horizontal-stretch:1;}
+             Action {width:94px;label:"放弃更改";clicked=>{root.discard-draft();}}
              Action {width:102px;primary:true;label:"继续编辑";clicked=>{root.discarding=false;}}
          }
          if !root.choosing-icon && !root.discarding: HorizontalLayout {

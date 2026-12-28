@@ -460,8 +460,28 @@ pub(super) fn schedule(
         assert!(u.get_desktop_visible(), "{}", u.get_message());
         assert!(desktop::has_no_frame(card.window()));
         assert!(desktop::has_round_corners(card.window()));
+        let before_close = std::fs::read(store::path().unwrap()).unwrap();
+        u.invoke_create();
+        assert!(
+            !u.invoke_confirm_close(false),
+            "empty editor must close normally"
+        );
+        u.set_choosing_icon(true);
+        u.set_customizing(true);
+        u.set_platform_name("私人云盘".into());
+        assert!(u.invoke_confirm_close(true));
+        assert!(u.get_discarding());
+        u.set_discarding(false);
+        assert_eq!(u.get_platform_name(), "私人云盘");
+        u.set_choosing_icon(false);
+        u.set_customizing(false);
+        u.set_member_name("未保存的订阅".into());
         u.window()
             .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        assert!(u.window().is_visible() && u.get_discarding());
+        u.invoke_discard_draft();
+        assert!(!u.get_editing());
+        assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), before_close);
         assert!(!u.window().is_visible());
         assert!(card.window().is_visible());
         let original = deck_origin(&card);
