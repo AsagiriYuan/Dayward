@@ -8,22 +8,39 @@ component Tap inherits Rectangle {
     in property <bool> sliding;
     in property <bool> round;
     in property <bool> moving;
+    in property <bool> calendar-header;
+    private property <bool> pointer-focus;
     callback clicked();
     accessible-role:button;
     accessible-label:root.label;
     accessible-enabled:root.available;
     accessible-action-default=>{if root.available {root.clicked();}}
     forward-focus:keys;
-    border-width:keys.has-focus && !root.moving ? 1px : 0px; border-color:Theme.accent;
+    border-width:!root.calendar-header && keys.has-focus && !root.moving ? 1px : 0px; border-color:Theme.accent;
     border-radius:root.round ? min(self.height,self.width)/2 : 9px;
-    background:root.moving ? transparent : root.active && !root.sliding ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
+    background:root.moving || root.calendar-header ? transparent : root.active && !root.sliding ? Theme.selected : hit.has-hover && root.available ? Theme.accent.with-alpha(0.08) : transparent;
     animate background {duration:Theme.reduce-motion ? 0ms : 140ms;}
+    // Inset the visual state without shrinking the hit area shared by adjacent controls.
+    if root.calendar-header && !root.moving: Rectangle {
+        x:2px;y:2px;width:parent.width - 4px;height:parent.height - 4px;
+        border-radius:7px;
+        border-width:keys.has-focus && !root.pointer-focus ? 1px : 0px;
+        border-color:Theme.accent;
+        background:!root.available ? transparent : hit.pressed ? Theme.selected
+            : hit.has-hover ? Theme.accent.with-alpha(0.08) : transparent;
+        animate background {duration:Theme.reduce-motion ? 0ms : 110ms;}
+    }
     @children
     keys:=FocusScope {
         enabled:root.available;
-        key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.clicked(); return accept;} reject}
+        focus-changed-event=>{if !self.has-focus {root.pointer-focus=false;}}
+        key-pressed(e)=>{
+            root.pointer-focus=false;
+            if e.text==Key.Return || e.text==" " {root.clicked(); return accept;}
+            reject
+        }
     }
-    hit:=TouchArea {enabled:root.available; mouse-cursor:pointer;clicked=>{keys.focus();root.clicked();}}
+    hit:=TouchArea {enabled:root.available; mouse-cursor:pointer;clicked=>{keys.focus();root.pointer-focus=root.calendar-header;root.clicked();}}
 }
 
 component Link inherits Tap {
@@ -114,7 +131,7 @@ export component Sidebar inherits Rectangle {
         Tap {
             x:(parent.width - 78px)*panel.phase;y:0px;
             width:parent.width - (parent.width - 26px)*panel.phase;height:40px - 12px*panel.phase;
-            moving:panel.phase>0 && panel.phase<1;
+            calendar-header:true;moving:panel.phase>0 && panel.phase<1;
             label:root.calendar-open ? "收起月历" : "展开到期月历";
             accessible-expandable:true;accessible-expanded:root.calendar-open;
             Path {
@@ -130,12 +147,12 @@ export component Sidebar inherits Rectangle {
         if panel.phase>0: Rectangle {
             x:0px;y:0px;width:parent.width;height:parent.height;
             opacity:clamp((panel.phase - 0.28)/0.72,0,1);
-            Tap {x:0;y:0;width:parent.width - 78px; height:28px;label:root.month+"，回到本月";available:panel.ready;
+            Tap {calendar-header:true;x:0;y:0;width:parent.width - 78px; height:28px;label:root.month+"，回到本月";available:panel.ready;
                 Text {x:5px;text:root.month;font-size:13px;font-weight:600;color:Theme.ink;vertical-alignment:center;}
                 clicked=>{root.turn(0);}
             }
             for dir[i] in [-1,1]:Tap {
-                y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";
+                calendar-header:true;y:0;x:parent.width - (2 - i)*26px;width:26px;height:28px;label:i==0 ? "上个月" : "下个月";
                 available:panel.ready;
                 Path {x:10px;y:9px;width:6px;height:10px;stroke:Theme.muted;stroke-width:1.2px;commands:i==0 ? "M6 0L1 5L6 10" : "M1 0L6 5L1 10";}
                 clicked=>{root.turn(dir);}

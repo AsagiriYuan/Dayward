@@ -107,7 +107,20 @@ fn check_studio(ui: Board, card: Card) {
         }
         ui.set_desktop_view(false);
         board_click(&ui, 88., 670.);
+        // Moving from the toggle to a month arrow must not leave a pointer focus outline.
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(159., 454.),
+            });
         save_billing_shot(&ui, "calendar");
+        board_click(&ui, 159., 454.);
+        if ui.get_month_offset() != -1 {
+            return abort_probe("previous month arrow missed".into());
+        }
+        board_click(&ui, 185., 454.);
+        if ui.get_month_offset() != 0 {
+            return abort_probe("next month arrow missed".into());
+        }
         board_click(&ui, 134., 454.);
         ui.set_spending_open(true);
         save_billing_shot(&ui, "ledger");
