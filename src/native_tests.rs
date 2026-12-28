@@ -475,6 +475,19 @@ pub(super) fn schedule(
             assert!(card.get_dragging());
             assert_eq!(deck_origin(&card), (210, 210));
             assert!(store::load().unwrap().desktop_position.is_none());
+            // The monitor disappears before the delayed layout timer fires.
+            let before = std::fs::read(store::path().unwrap()).unwrap();
+            test_tray.simulate_display_change();
+            pointer(&card, CUSTOM_ORIGIN, false);
+            assert!(!card.get_dragging());
+            assert_eq!(deck_origin(&card), original);
+            assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), before);
+            pointer(&card, original, true);
+            test_tray.simulate_resume();
+            pointer(&card, original, false);
+            assert!(!u.window().is_visible(), "wake must not open the board");
+            assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), before);
+            pointer(&card, original, true);
             pointer(&card, CUSTOM_ORIGIN, false);
             assert!(!card.get_dragging());
             assert_eq!(deck_origin(&card), CUSTOM_ORIGIN);

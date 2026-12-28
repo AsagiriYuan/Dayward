@@ -215,6 +215,13 @@ impl Tray {
     }
 
     #[cfg(test)]
+    pub fn simulate_display_change(&self) {
+        unsafe {
+            SendMessageW(self.hwnd, WM_DISPLAYCHANGE, 32, 0);
+        }
+    }
+
+    #[cfg(test)]
     pub fn simulate_resume(&self) {
         unsafe {
             SendMessageW(
@@ -311,6 +318,14 @@ unsafe extern "system" fn window_proc(
             wparam as u32,
             PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESTANDBY | PBT_APMRESUMECRITICAL
         );
+    // A release can arrive before the deferred work-area refresh. Ordinary
+    // per-monitor DPI changes during a deliberate drag must not cancel it.
+    if resumed
+        || msg == WM_DISPLAYCHANGE
+        || (msg == WM_POWERBROADCAST && wparam as u32 == PBT_APMSUSPEND)
+    {
+        crate::placement::interrupt_drag();
+    }
     if matches!(msg, WM_DISPLAYCHANGE | REFIT | WM_DPICHANGED)
         || (msg == WM_SETTINGCHANGE
             && matches!(wparam as u32, SPI_SETWORKAREA | SPI_SETLOGICALDPIOVERRIDE))
