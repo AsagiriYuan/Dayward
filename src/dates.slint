@@ -1,0 +1,216 @@
+import { Theme, Action } from "controls.slint";
+export struct DateParts { year:int, month:int, day:int }
+
+component WheelColumn inherits Rectangle {
+    in property <string> unit;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> value;
+    callback picked(int);
+
+    private property <int> steps: 0;
+    private property <float> animated-steps: root.steps;
+    private property <float> position: Theme.reduce-motion ? root.value : clamp(root.value - root.steps + root.animated-steps,root.minimum,root.maximum);
+    private property <int> anchor-number: floor(root.position);
+    animate animated-steps { duration: Theme.reduce-motion ? 0ms : 190ms; easing: cubic-bezier(0.22, 0.78, 0.24, 1); }
+    function step(delta: int) {
+        let next = min(root.maximum, max(root.minimum, root.value + delta));
+        if next != root.value {
+            root.steps += max(-2, min(2, next - root.value));
+            root.picked(next);
+        }
+    }
+
+    horizontal-stretch:1;
+    min-width:100px;
+    height: 102px;
+    border-radius: 9px;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color:Theme.accent;
+    background:touch.has-hover ? Theme.accent.with-alpha(0.045) : transparent;
+    callback adjacent(int);
+    accessible-role: spinbox;
+    accessible-label: root.unit;
+    accessible-value: "" + root.value;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    forward-focus: keys;
+
+    Rectangle {
+        x:0px; width:parent.width - 19px; height:102px; clip:true;
+        for offset in [-2,-1,0,1,2,3]: Text {
+            property <int> number: root.anchor-number + offset;
+            visible: self.number >= root.minimum && self.number <= root.maximum;
+            text: "" + self.number;
+            width: parent.width;
+            height:34px;
+            y: 34px + (self.number - root.position) * 34px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            private property <float> distance: min(1,abs(self.number - root.position));
+            color:Theme.accent.mix(Theme.muted,1 - self.distance);
+            font-size:19px - 4px*self.distance;
+            font-weight:abs(self.number - root.position)<0.5 ? 650 : 400;
+        }
+    }
+    Text {
+        x:parent.width - 28px; width:20px;y:34px;height:34px;
+        text: root.unit; color: Theme.accent; font-size: 12px; vertical-alignment: center;
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {root.adjacent(-1);return accept;}
+            if event.text == Key.RightArrow {root.adjacent(1);return accept;}
+            if event.text == Key.UpArrow { root.step(-1); return accept; }
+            if event.text == Key.DownArrow { root.step(1); return accept; }
+            if event.text == Key.PageUp { root.step(-10); return accept; }
+            if event.text == Key.PageDown { root.step(10); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea {
+        private property <length> anchor;
+        private property <bool> dragged;
+        pointer-event(e)=>{
+            if e.kind==PointerEventKind.down && e.button==PointerEventButton.left {
+                keys.focus();self.anchor=self.mouse-y;self.dragged=false;
+            }
+        }
+        moved=>{
+            if self.pressed {
+                let dy=self.anchor - self.mouse-y;
+                if abs(dy)>=24px {
+                    let n=round(dy/34px);
+                    self.anchor -= n*34px;
+                    self.dragged=true;
+                    root.step(n);
+                }
+            }
+        }
+        clicked => {
+            if !self.dragged {
+                if self.mouse-y < 34px { root.step(-1); }
+                if self.mouse-y > 68px { root.step(1); }
+            }
+        }
+        scroll-event(event) => {
+            if event.delta-y == 0px { return reject; }
+            root.step(event.delta-y > 0px ? -1 : 1);
+            accept
+        }
+    }
+}
+
+component DateWheel inherits HorizontalLayout {
+    in property <DateParts> date;
+    pure callback month-length(int, int) -> int;
+    callback picked(DateParts);
+    spacing:0px;
+    year-wheel:=WheelColumn {
+        adjacent(delta)=>{if delta>0 {month-wheel.focus();}}
+        unit: "年"; minimum: 1900; maximum: 9999; value: root.date.year;
+        picked(year) => { root.picked({ year: year, month: root.date.month,
+            day: min(root.date.day, root.month-length(year, root.date.month)) }); }
+    }
+    month-wheel:=WheelColumn {
+        adjacent(delta)=>{if delta>0 {day-wheel.focus();} else {year-wheel.focus();}}
+        unit: "月"; minimum: 1; maximum: 12; value: root.date.month;
+        picked(month) => { root.picked({ year: root.date.year, month: month,
+            day: min(root.date.day, root.month-length(root.date.year, month)) }); }
+    }
+    day-wheel:=WheelColumn {
+        adjacent(delta)=>{if delta<0 {month-wheel.focus();}}
+        unit: "日"; minimum: 1; maximum: root.month-length(root.date.year, root.date.month);
+        value: root.date.day;
+        picked(day) => { root.picked({ year: root.date.year, month: root.date.month, day: day }); }
+    }
+}
+
+component DateChoice inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <bool> active;
+    in property <bool> available:true;
+    callback choose();
+    accessible-role:button;
+    accessible-label:root.title + " " + root.value;
+    accessible-enabled:root.available;
+    accessible-action-default=>{if root.available {root.choose();}}
+    height:58px; horizontal-stretch:1;
+    background:root.active ? Theme.selected : hit.has-hover && root.available ? Theme.soft : Theme.surface;
+    border-radius:11px;
+    border-width:keys.has-focus ? 2px : 1px;
+    border-color:root.active || keys.has-focus ? Theme.accent : Theme.line;
+    animate background {duration:Theme.reduce-motion ? 0ms : 145ms;}
+    Text {x:12px;y:6px;height:18px;text:root.title;color:root.active ? Theme.accent : Theme.muted;font-size:12px;}
+    Text {x:12px;y:25px;width:parent.width - 20px;height:23px;text:root.value;overflow:elide;
+          color:root.active ? Theme.accent : Theme.ink;font-size:15px;font-weight:600;}
+    keys:=FocusScope {
+        enabled:root.available;
+        key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.choose();return accept;} reject}
+    }
+    hit:=TouchArea {enabled:root.available;mouse-cursor:pointer;clicked=>{keys.focus();root.choose();}}
+}
+
+// One wheel edits only the active draft field. A calculated expiry stays read-only.
+export component ValidityPicker inherits VerticalLayout {
+    in-out property <DateParts> start;
+    in-out property <DateParts> end;
+    in-out property <bool> has-start;
+    in-out property <int> field;
+    in property <bool> compact;
+    in property <bool> calculated;
+    in property <string> preview;
+    pure callback month-length(int,int)->int;
+    callback today()->DateParts;
+    callback edited();
+    private property <bool> opening:root.calculated || (root.field==1 && root.has-start);
+    pure function label(d:DateParts)->string {d.year + " 年 " + d.month + " 月 " + d.day + " 日"}
+    function put(d:DateParts) {
+        if root.opening {root.start=d;} else {root.end=d;}
+        root.edited();
+    }
+    spacing:8px;
+    HorizontalLayout {
+        spacing:10px;
+        DateChoice {
+            title:root.calculated ? "开通日" : "开通日（选填）";
+            value:root.has-start || root.calculated ? root.label(root.start) : "添加开通日";
+            active:root.opening && (!root.compact || root.field!=0);
+            choose=>{
+                if !root.has-start && !root.calculated {
+                    let now=root.today();
+                    let end=root.end;
+                    root.start=now.year*10000+now.month*100+now.day > end.year*10000+end.month*100+end.day ? end : now;
+                    root.has-start=true;
+                }
+                root.field=1;root.edited();
+            }
+        }
+        DateChoice {
+            title:root.calculated ? "预计到期日" : "到期日";
+            value:root.calculated ? root.preview : root.label(root.end);
+            available:!root.calculated;active:!root.opening && (!root.compact || root.field!=0);
+            choose=>{root.field=2;root.edited();}
+        }
+    }
+    if !root.compact || root.field!=0:Rectangle {
+        height:144px;border-radius:14px;background:Theme.surface;
+        Rectangle {x:8px;y:36px;width:parent.width - 16px;height:34px;border-radius:9px;background:Theme.soft;}
+        DateWheel {
+            x:8px;y:2px;width:parent.width - 16px;height:102px;
+            date:root.opening ? root.start : root.end;
+            month-length(y,m)=>{root.month-length(y,m)}
+            picked(d)=>{root.put(d);}
+        }
+        Rectangle {x:12px;y:105px;width:parent.width - 24px;height:1px;background:Theme.line;}
+        if root.opening && !root.calculated:Action {
+            x:6px;y:108px;width:85px;control-height:32px;label:"清除";
+            clicked=>{root.has-start=false;root.field=2;root.edited();}
+        }
+        if root.compact:Action {x:(parent.width - self.width)/2;y:108px;width:82px;control-height:32px;label:"完成";clicked=>{root.field=0;}}
+        if !root.compact:Text {y:108px;height:32px;width:parent.width;horizontal-alignment:center;vertical-alignment:center;
+              text:root.opening ? "调整开通日" : "调整到期日";color:Theme.muted;font-size:13px;}
+        Action {x:parent.width - 80px;y:108px;width:74px;control-height:32px;label:"今天";clicked=>{root.put(root.today());}}
+    }
+}

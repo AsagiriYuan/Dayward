@@ -1,0 +1,261 @@
+import { ListView, LineEdit } from "std-widgets.slint";
+import { Theme, Action, Tabs, MemberMark, Row } from "controls.slint";
+
+component ProgressRing inherits Rectangle {
+    in property <Row> item;
+    in property <float> reveal;
+    private property <float> ratio: max(0,root.item.fraction);
+    animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
+    private property <float> arc: min(0.9999,root.ratio * root.reveal);
+    private property <color> tone: root.item.soon ? Theme.due-progress : Theme.accent;
+    if root.item.fraction<0: Rectangle {
+        border-radius:self.width/2;background:Theme.field;
+    }
+    // Keep the stroke transform identical for the track and the live arc.
+    for sweep-ratio[i] in [0.9999,root.arc]: Path {
+        visible:root.item.fraction>=0 && sweep-ratio>0;
+        width:parent.width;height:parent.height;
+        viewbox-width:100;viewbox-height:100;
+        stroke:i==0 ? root.tone.with-alpha(0.16) : root.tone;
+        stroke-width:self.width*0.053;stroke-line-cap:round;
+        MoveTo { x:50; y:0; }
+        ArcTo {
+            radius-x:50;radius-y:50;
+            x:50 + 50*sin(sweep-ratio*360deg);
+            y:50 - 50*cos(sweep-ratio*360deg);
+            sweep:true;large-arc:sweep-ratio>0.5;
+        }
+    }
+    private property <bool> compact:self.width<142px;
+    private property <bool> active:root.item.days>0;
+    accessible-role:text;
+    accessible-label:root.item.remaining;
+    VerticalLayout {
+        alignment:center;spacing:1px;
+        Text {
+            height:root.compact ? 18px : 23px;
+            text:root.active ? "还剩" : root.item.expired ? "已到期" : "订阅状态";
+            color:Theme.muted;font-size:root.compact ? 12px : 14px;
+            horizontal-alignment:center;vertical-alignment:center;
+        }
+        Text {
+            height:root.compact ? 33px : 54px;
+            text:root.active ? root.item.days+" 天"
+                : root.item.expired ? (0 - root.item.days)+" 天" : root.item.remaining;
+            font-size:(clamp(root.width*0.19,22px,40px)) * (root.item.days>9999 || root.item.days< -9999 ? 0.56
+                : !root.active || root.item.days>99 ? 0.72 : 1);
+            font-weight:700;color:root.item.soon ? Theme.warn : Theme.ink;
+            horizontal-alignment:center;vertical-alignment:center;
+        }
+    }
+}
+
+component TermDate inherits VerticalLayout {
+    in property <string> caption;
+    in property <string> value;
+    in property <bool> compact;
+    alignment:center;spacing:3px;
+    Text {text:root.caption;font-size:12px;color:Theme.muted;horizontal-alignment:center;}
+    Text {text:root.value;font-size:root.compact ? 14px : 16px;font-weight:600;color:Theme.ink;horizontal-alignment:center;}
+}
+
+component SubscriptionRow inherits Rectangle {
+    in property <Row> item;
+    in property <bool> selected;
+    in property <float> reveal;
+    callback pick();
+    callback move(int);
+    callback edit();
+    in property <bool> restore-focus;
+    init=>{if root.restore-focus {keys.focus();}}
+    changed restore-focus=>{if root.restore-focus {keys.focus();}}
+    in property <length> row-height;
+    height:root.row-height;
+    border-radius:13px;
+    background:root.selected ? Theme.selected : touch.has-hover ? Theme.soft : transparent;
+    border-width:keys.has-focus ? 2px : 0px;
+    border-color:Theme.accent;
+    accessible-role:button;
+    accessible-label:root.item.label + " " + root.item.remaining + " " + root.item.date;
+    accessible-action-default=>{root.pick();}
+    animate background {duration:Theme.reduce-motion ? 0ms : 140ms;easing:ease-out;}
+    MemberMark {x:12px;y:(parent.height - self.height)/2;side:38px;height:38px;badge:root.item.badge;}
+    Text {x:62px;width:days.x - self.x - 8px;color:Theme.ink;vertical-alignment:center;
+        font-size:15px;font-weight:root.selected ? 600 : 500;overflow:elide;text:root.item.label;}
+    days:=Text { x:parent.width - self.width - 14px;
+        y:(parent.height - self.height)/2 - (root.item.fraction>=0 ? 6px : 0px);
+        width:max(56px,self.preferred-width);height:26px;
+        text:root.item.days>0 ? root.item.days + " 天" : root.item.remaining;
+        font-weight:600;font-size:root.item.days>0 && root.item.days<1000 ? 16px : 13px;
+        horizontal-alignment:right;color:root.item.soon ? Theme.warn : Theme.ink;
+    }
+    if root.item.fraction>=0: Rectangle {
+        x:parent.width - 70px;y:days.y + days.height + 3px;width:56px;height:4px;border-radius:2px;
+        background:root.item.soon ? Theme.due-progress.with-alpha(0.12) : root.selected ? Theme.accent.with-alpha(0.15) : Theme.line;
+        Rectangle {x:0px;width:parent.width*root.item.fraction*root.reveal;border-radius:2px;
+            background:root.item.soon ? Theme.due-progress : Theme.accent;}
+    }
+    keys:=FocusScope {
+        key-pressed(e)=>{
+            if e.text==Key.Return && root.selected {root.edit();return accept;}
+            if e.text==Key.Return || e.text==" " {root.pick();return accept;}
+            if e.text==Key.UpArrow || e.text==Key.DownArrow {root.move(e.text==Key.UpArrow ? -1 : 1);return accept;}
+            reject
+        }
+    }
+    touch:=TouchArea {mouse-cursor:pointer;clicked=>{keys.focus();root.pick();}}
+}
+
+export component Studio inherits Rectangle {
+    in property <[Row]> rows;
+    in property <Row> detail;
+    in property <int> filter;
+    in property <string> date;
+    in property <string> amount;
+    in property <float> reveal;
+    in property <bool> glass;
+    in-out property <bool> opened;
+    in-out property <string> query;
+    callback pick(string);
+    callback step-selection(int);
+    callback choose(int);
+    callback search();
+    callback edit();
+    callback renew();
+    callback pin();
+    callback ledger();
+    callback create();
+    callback restore();
+    in property <bool> empty;
+    in property <int> focus-target;
+    private property <bool> single:root.width<666px;
+    private property <bool> show-detail:!root.single || (root.opened && root.rows.length>0);
+    private property <length> list-width:root.single ? root.width : clamp(root.width*0.43,334px,430px);
+    private property <bool> tight:root.height<610px;
+    private property <bool> short-view:root.height<510px;
+    private property <length> row-height:clamp((root.height - 216px)/6 - 2px,58px,74px);
+    list:=Rectangle {
+        x:0px;y:0px;height:parent.height;
+        width:root.list-width;visible:!root.single || !root.show-detail;
+        background:Theme.surface.with-alpha(root.glass ? 0.88 : 1);
+        Rectangle {x:parent.width - 1px;width:1px;background:Theme.line;}
+        VerticalLayout {
+            padding-top:root.tight ? 12px : 23px;padding-left:16px;padding-right:16px;spacing:10px;
+            HorizontalLayout {
+                height:36px;padding-left:5px;
+                Text {text:"我的订阅";font-size:24px;font-weight:700;color:Theme.ink;vertical-alignment:center;}
+                Action {width:100px;add:true;label:"添加订阅";clicked=>{root.create();}}
+            }
+            LineEdit {placeholder-text:"搜索订阅";text<=>root.query;edited(s)=>{root.search();}}
+            if root.date=="":Tabs {
+                labels:["全部","即将到期","已到期"];active:root.filter;
+                choose(i)=>{root.choose(i);}
+            }
+            if root.date!="":Action {label:root.date + " 到期     ×";selected:true;clicked=>{root.choose(0);}}
+            if root.rows.length==0:VerticalLayout {
+                alignment:center;spacing:10px;vertical-stretch:1;
+                Text {height:24px;text:root.empty ? "还没有订阅" : "没有匹配的订阅";color:Theme.muted;horizontal-alignment:center;}
+                Action {label:root.empty ? "从备份恢复" : "清除筛选";clicked=>{if root.empty {root.restore();} else {root.query="";root.choose(0);}}}
+            }
+            if root.rows.length>0:ListView {
+                vertical-stretch:1;
+                private property <int> target:list.visible ? root.focus-target : -1;
+                changed target=>{if self.target>=0 {self.ensure-row-visible(self.target,ScrollBehavior.instant);}}
+                for row[i] in root.rows: Rectangle {
+                    height:root.row-height + 2px;
+                    SubscriptionRow {
+                        x:0px;y:0px;width:parent.width - 4px;
+                        row-height:root.row-height;item:row;selected:row.member-key==root.detail.member-key && !root.single;
+                        restore-focus:root.focus-target==i && list.visible;
+                        edit=>{root.edit();}
+                        reveal:root.reveal;
+                        pick=>{root.pick(row.member-key);}
+                        move(step)=>{root.step-selection(i + step);}
+                    }
+                }
+            }
+            Rectangle {height:1px;background:Theme.line;}
+            HorizontalLayout {
+                height:40px;
+                Text {text:root.rows.length + " 项订阅";font-size:13px;color:Theme.muted;vertical-alignment:center;}
+                Action {width:185px;label:"累计实付  ¥ " + root.amount;clicked=>{root.ledger();}}
+            }
+        }
+    }
+    if root.show-detail:Rectangle {
+        y:0px;height:parent.height;
+        x:root.single ? 0px : root.list-width;width:parent.width - self.x;
+        background:Theme.canvas.with-alpha(root.glass ? 0.80 : 1);
+        if root.rows.length==0:Text {
+            text:root.empty ? "添加订阅，记录下一个到期日" : "选择订阅以查看详情";
+            color:Theme.muted;horizontal-alignment:center;vertical-alignment:center;
+        }
+        if root.rows.length>0:VerticalLayout {
+            padding-left:max((parent.width - 500px)/2,root.tight ? 16px : 24px);
+            padding-right:self.padding-left;
+            padding-top:root.short-view ? 6px : root.tight ? 16px : 22px;
+            spacing:root.short-view ? 7px : root.tight ? 12px : 18px;
+            HorizontalLayout {
+                height:root.short-view ? 46px : root.tight ? 52px : 56px;
+                spacing:root.short-view ? 8px : 12px;
+                if root.single:Rectangle {width:54px; Action {y:(parent.height - self.height)/2;label:"返回";clicked=>{root.opened=false;}}}
+                MemberMark {side:root.short-view ? 34px : 44px;badge:root.detail.badge;}
+                Text {
+                    horizontal-stretch:1;min-width:0px;
+                    font-size:root.short-view ? 16px : root.tight ? 18px : 20px;
+                    font-weight:700;color:Theme.ink;vertical-alignment:center;
+                    text:root.detail.label;wrap:word-wrap;overflow:elide;
+                    accessible-label:root.detail.label;
+                }
+                Rectangle {width:56px; Action {y:(parent.height - self.height)/2;label:"编辑";clicked=>{root.edit();}}}
+            }
+            Rectangle {
+                height:root.short-view ? clamp(root.height - 220px,126px,196px) : clamp(root.height*0.45,224px,338px);
+                border-radius:18px;background:Theme.surface;
+                ring:=ProgressRing {
+                    width:root.short-view ? min(parent.height - 22px,134px) : parent.height - 104px;
+                    height:self.width;
+                    x:((root.short-view ? parent.width/2 : parent.width) - self.width)/2;
+                    y:root.short-view ? (parent.height - self.height)/2 : 18px;
+                    item:root.detail;reveal:root.reveal;
+                }
+                if !root.short-view:Path {
+                    x:(parent.width - 24px)/2;y:parent.height - 46px;
+                    width:24px;height:12px;viewbox-width:24;viewbox-height:12;
+                    commands:"M1 6H22M16 1L22 6L16 11";stroke:Theme.muted;stroke-width:1.4px;stroke-line-cap:round;
+                }
+                for caption[i] in ["开通日期","到期日期"]:TermDate {
+                    x:root.short-view ? parent.width/2 : parent.width*i/2;
+                    y:root.short-view ? parent.height*(0.25 + 0.5*i) - self.height/2 : parent.height - 67px;
+                    width:parent.width/2;height:50px;
+                    caption:caption;value:i==0 ? root.detail.start-label : root.detail.date;
+                    compact:root.tight;
+                }
+            }
+            Rectangle {
+                height:root.short-view ? 78px : root.tight ? 92px : 110px;
+                border-radius:16px;background:Theme.surface;
+                for title[i] in ["累计实付","桌面组件"]: Rectangle {
+                    x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/2;
+                    if i>0: Rectangle {x:30px;width:parent.width - self.x;y:0px;height:1px;background:Theme.line;}
+                    Path {
+                        x:0px;y:(parent.height - self.height)/2;width:19px;height:19px;
+                        viewbox-width:24;viewbox-height:24;stroke-width:1.6px;stroke:Theme.muted;
+                        commands:i==0 ? "M3 7V6Q3 4 5 4H17Q19 4 19 6V8M3 7Q3 8 5 8H20Q22 8 22 10V18Q22 20 20 20H5Q3 20 3 18ZM22 12H17A2 2 0 0 0 17 16H22"
+                            : "M5 4H19Q22 4 22 7V15Q22 18 19 18H5Q2 18 2 15V7Q2 4 5 4ZM12 18V21M7 21H17";
+                    }
+                    Text {x:30px;width:76px;text:title;color:Theme.ink;font-size:14px;vertical-alignment:center;}
+                    if i==0:Text {
+                        x:108px;width:parent.width - self.x;text:root.detail.paid=="" ? "未记录" : "¥ " + root.detail.paid;
+                        color:root.detail.paid=="" ? Theme.muted : Theme.ink;font-size:14px;
+                        horizontal-alignment:right;vertical-alignment:center;overflow:elide;
+                    }
+                    if i==1:Action {x:parent.width - 86px;y:(parent.height - self.height)/2;width:86px;control-height:30px;
+                        selected:root.detail.pinned;label:root.detail.pinned ? "已选择" : "选择此项";clicked=>{root.pin();}}
+                }
+            }
+            Action {primary:true;control-height:root.short-view ? 37px : 44px;label:"记录续费";clicked=>{root.renew();}}
+            Rectangle {vertical-stretch:1;}
+        }
+    }
+}

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="design/icons/dayward-app.png" width="80" alt="循日纸日历">
+<img src="design/icons/dayward-app.png" width="80" alt="循日 · 翻页">
 
 # 循日 Dayward
 
@@ -8,55 +8,58 @@
 
 Windows 11 x64 · 本地存储 · 无需登录
 
-[下载 Windows 候选版 RC 1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-rc.1)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
+[公开发行记录](https://github.com/AsagiriYuan/Dayward/releases)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
 
 [![Windows](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml/badge.svg?branch=main)](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-21644e)](LICENSE)
 
-<img src="docs/screenshots/board.png" width="780" alt="循日会员看板，夸克网盘还剩 9 天，其余会员按到期日排列">
+<img src="docs/screenshots/studio/studio-light.png" width="960" alt="我的订阅列表和夸克网盘的到期日、剩余进度与实付金额">
 
 </div>
 
-**v0.1.0-rc.1 是正式版发布前的候选版本。** 在 [GitHub Releases](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-rc.1) 下载 `Dayward-v0.1.0-rc.1-windows-x64.zip` 和同名的 `.sha256` 文件，或[从源码构建](#从源码构建)。
-
-升级前请先[导出备份](#数据与升级)。右键候选版的 `dayward.exe`，选择「属性 → 详细信息」即可查看完整产品版本。
-
-[空手帐](docs/screenshots/first-page.png) · [周期录入](docs/screenshots/first-period.png) · [首次记账](docs/screenshots/empty-ledger.png) · [深色设置](docs/screenshots/settings-dark.png) · [桌面卡浅色](docs/screenshots/deck-light.png) / [深色](docs/screenshots/deck-dark.png) / [紧凑](docs/screenshots/deck-compact.png)
+**Studio · v0.2.0-rc.1** 正在本地验收。上方发行记录包含旧版本，下载前请核对版本号。要体验本页界面，可用当前分支的源码[本地构建](#从源码构建)。升级前请先[导出备份](#数据与升级)，并从托盘退出旧版。
 
 ## 记下一个日期就能开始
 
-1. 找到候选版中以 `windows-x64.zip` 结尾的压缩包，完整解压到固定目录，双击 `dayward.exe`。
-2. 点「添加会员」，选平台或直接输入名称。只填到期日即可看倒计时，补上开通日还能看周期剩余比例。
-3. 需要常看时，到「桌面组件」勾选最多三项，再点「显示桌面卡」。关闭主窗口后，轻点桌面卡可回到看板。
+1. 完整解压 Windows x64 便携包，双击 `dayward.exe`。
+2. 在「我的订阅」点「添加订阅」，选平台或输入名称，用日期轮盘指定到期日。补填开通日期后，外圈会显示剩余进度。
+3. 选中订阅查看详情，续费时点「记录续费」。想把倒计时放到桌面，在「桌面组件」选最多三项，打开「显示桌面卡」。
 
-| 紧凑深色看板 | 平台与会员资料 |
+| 深色模式 | 到期月历 |
 | :---: | :---: |
-| ![深色看板展示临期项目和剩余进度](docs/screenshots/compact-dark.png) | ![选择平台后自动填入图标和名称](docs/screenshots/add-member.png) |
+| ![深色订阅详情](docs/screenshots/studio/studio-dark.png) | ![展开侧栏日历](docs/screenshots/studio/calendar.png) |
 
 ## 日常使用
 
-- **订阅手帐**　点侧栏月历中带圆点的日期查看当天到期的会员。再次点击取消筛选，点击月份标题回到本月。
-- **消费账本**　在添加或续费时选填人民币实付金额。看板底部显示累计花费，点「查看账本」查看每项会员的金额、笔数和占比，选中会员可查看逐笔记录。[账本截图](docs/screenshots/ledger.png) · [统计口径](docs/guide.md#订阅消费)
-- **日期按日历算**　1 月 31 日开通一个月会落在 2 月最后一天。平台显示的日期有差异时，可以直接指定。到期后保留记录，手动续费只更新本机日期。
-- **桌面卡按需开启**　支持拖动、边缘吸附和位置锁定。主窗口与卡片能分别选择纯色、Windows Acrylic 或壁纸磨砂。
+- **查到期日**　在列表上方搜索、筛选，或展开侧栏的「到期月历」查看某天的订阅。按日历月计算周期，1 月 31 日开通一个月会落在 2 月最后一天。到期后保留记录。
+- **看实际花费**　添加或续费时选填实付金额，在「消费账本」查看累计实付和逐笔明细。[统计口径](docs/guide.md#订阅消费)
+- **定制桌面卡**　支持拖动、边缘吸附和位置锁定。主窗口与卡片可分别使用纯色或 Windows Acrylic。
 - **提前提醒**　可选提前 1、3、7 天，支持夜间免打扰。开启后关闭窗口会保留托盘进程，完全退出后暂停提醒。
-- **自己的图标库**　内置 18 个平台预设，可导入本地图片并保存自定义平台。浅色、深色、跟随系统和跟随时间可随时切换。
 
-| 调整桌面卡 | 设置提醒 |
+| 消费账本 | 桌面组件 |
 | :---: | :---: |
-| ![桌面卡的尺寸、透明度和布局预览](docs/screenshots/desktop.png) | ![设置提前天数和免打扰时段](docs/screenshots/reminders.png) |
+| ![按订阅查看实付](docs/screenshots/studio/ledger.png) | ![选择桌面卡](docs/screenshots/studio/widgets-light.png) |
 
-以上截图均来自 Windows 原生程序，使用示例数据。[查看通用设置](docs/screenshots/settings.png) · [查看开发进度](docs/development-status.md)
+<details>
+<summary>小窗口里的日期选择与续费</summary>
+
+| 滚动选择到期日 | 确认续费前核对金额 |
+| :---: | :---: |
+| ![日期轮盘](docs/screenshots/studio/wheel-small.png) | ![续费日期与实付金额](docs/screenshots/studio/renew-small.png) |
+
+</details>
+
+截图来自 Windows 原生程序，使用示例数据。[开发计划](docs/studio/README.md)
 
 ## 数据与升级
 
-循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。支持读取格式 1、2 和 3。带有消费记录的存档会升级到格式 3，旧程序无法打开。
+循日不连接会员平台，不读取账户或代扣费用。存档位于 `%LOCALAPPDATA%\Dayward\members.json`，上一份有效记录保存在 `members.bak`。备份为明文 JSON，可能包含会员名称、实付金额和自定义图标，请勿公开上传。支持读取格式 1、2 和 3。带有消费记录的存档会升级到格式 3，v0.1.0-preview.1 无法打开。
 
 升级前在「设置 → 备份与恢复」导出备份，从托盘退出循日后再替换程序。「仅补充」按编号去重并预览累计金额变化。发生冲突时默认保留本机金额，旧备份请先核对同名会员。详见[备份与恢复](docs/guide.md#备份与恢复)。
 
 ## 试用范围
 
-面向 Windows 11 x64。桌面卡依赖 Explorer，挂载失败时仍可使用看板。Acrylic 在不支持的系统上可能回退。无边框测试窗口和真实壁纸暂停恢复已通过本机测试。实际游戏帧时间、混合缩放多屏和视频壁纸下的 Explorer 重启仍需验证。[查看验收记录](docs/windows-validation.md)
+面向 Windows 11 x64。桌面卡依赖 Explorer，挂载失败时仍可使用看板。Acrylic 在不支持的系统上可能回退。无边框测试窗口已通过本机测试。实际游戏帧时间、混合缩放多屏和 Explorer 重启仍需验证。[查看验收记录](docs/studio/acceptance.md)
 
 <details>
 <summary>校验下载文件</summary>
@@ -64,7 +67,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 将 ZIP 与同名的 `.sha256` 文件放在同一目录，在 PowerShell 中运行以下命令。返回 `True` 表示哈希一致。
 
 ```powershell
-$file = 'Dayward-v0.1.0-rc.1-windows-x64.zip'
+$file = 'Dayward-v0.2.0-rc.1-windows-x64.zip'
 (Get-FileHash $file -Algorithm SHA256).Hash -eq (Get-Content "$file.sha256").Split(' ')[0]
 ```
 
@@ -75,15 +78,14 @@ $file = 'Dayward-v0.1.0-rc.1-windows-x64.zip'
 使用 Windows x64、Rust stable MSVC、Visual Studio C++ 桌面开发工具、Windows SDK 和 PowerShell 7。项目使用 Rust、Slint 软件渲染和 Win32。
 
 ```powershell
-git clone https://github.com/AsagiriYuan/Dayward.git
-Set-Location Dayward
+# 在此版本的源码根目录执行
 cargo test --locked --release
 cargo build --locked --release
 ./scripts/New-PreviewPackage.ps1
 ./scripts/Test-Package.ps1
 ```
 
-程序位于 `target/release/dayward.exe`，发布包位于 `target/packages`。参见[构建与发布](docs/releasing.md)和[开发进度](docs/development-status.md)。
+程序位于 `target/release/dayward.exe`，发布包位于 `target/packages`。参见[构建与发布](docs/releasing.md)和[Studio 架构与迁移](docs/studio/architecture.md)。
 
 ## 许可证
 

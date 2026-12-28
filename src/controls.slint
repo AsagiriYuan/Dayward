@@ -7,16 +7,20 @@ export global Theme {
     in property <AccentColors> dark-colors;
     private property <AccentColors> roles: dark ? dark-colors : light-colors;
     out property <bool> dark: Palette.foreground == #ffffff;
-    out property <color> surface: dynamic ? roles.surface : dark ? #222723 : #fffdf7;
-    out property <color> ink: dynamic ? roles.ink : dark ? #f3f0e5 : #2c3730;
-    out property <color> muted: dynamic ? roles.muted : dark ? #b7baad : #6c695e;
-    out property <color> line: dynamic ? roles.line : dark ? #404540 : #e6e1d5;
-    out property <color> soft: dynamic ? roles.soft : dark ? #2c332e : #f7f5ed;
-    out property <color> sidebar: dynamic ? roles.soft : dark ? #1b201e : #f4f1e8;
-    out property <color> selected: dynamic ? roles.selected : dark ? #34473b : #e1e8d9;
-    out property <color> accent: dynamic ? roles.accent : dark ? #b1cdb4 : #345d4b;
-    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #172921 : #ffffff;
-    out property <color> warn: dark ? #f4bd86 : #994b21;
+    out property <color> surface: dynamic ? roles.surface : dark ? #242426 : #ffffff;
+    out property <color> ink: dynamic ? roles.ink : dark ? #fafafa : #19191c;
+    out property <color> muted: dynamic ? roles.muted : dark ? #b3b3ba : #65656d;
+    out property <color> line: dynamic ? roles.line : dark ? #39393c : #e6e6eb;
+    out property <color> soft: dynamic ? roles.soft : dark ? #39393c : #efeff2;
+    out property <color> sidebar: dynamic ? roles.soft : dark ? #1e1e20 : #f0f1f5;
+    out property <color> selected: dynamic ? roles.selected : dark ? #233f61 : #dceaff;
+    out property <color> accent: dynamic ? roles.accent : dark ? #62adff : #0060cd;
+    out property <color> on-accent: dynamic ? roles.on-accent : dark ? #101a28 : #ffffff;
+    out property <color> due-progress: dark ? #ffab45 : #b95400;
+    out property <color> warn: dark ? #ffab45 : #a44700;
+    out property <color> canvas:dynamic ? roles.soft : dark ? #171719 : #f5f5f7;
+    out property <color> highlight: dynamic ? accent : dark ? #076bdf : #006ae6;
+    out property <color> highlight-ink:dynamic ? on-accent : #ffffff;
     out property <color> paper: dark ? #393125 : #fbefdb;
     out property <color> track: dark ? #635141 : #ecd7bd;
     out property <color> edge: line.with-alpha(0.62);
@@ -31,7 +35,6 @@ export component Action inherits Rectangle {
     in property <bool> selected;
     in property <bool> disclosure;
     in property <bool> upward;
-    in property <bool> tab;
     in property <bool> icon-cell;
     in property <bool> settings;
     in property <bool> add;
@@ -42,7 +45,7 @@ export component Action inherits Rectangle {
     animate press {duration: Theme.reduce-motion ? 0ms : area.pressed ? 65ms : 130ms; easing:ease-out;}
     animate turn {duration: Theme.reduce-motion ? 0ms : 175ms; easing:cubic-bezier(0.2,0.8,0.2,1);}
     callback clicked();
-    height: root.control-height; min-width: root.tab ? 56px : 72px; border-radius: 18px;
+    height: root.control-height; min-width: 72px; border-radius: 18px;
     Rectangle {
         private property <length> inset:Theme.reduce-motion ? 0px : root.press * 1.5px;
         x: root.icon-cell ? (parent.width - self.width)/2 : self.inset;
@@ -52,7 +55,6 @@ export component Action inherits Rectangle {
         border-radius:root.icon-cell ? self.height*0.32 : root.field ? 10px : root.primary ? 12px : self.height/2;
         background: root.primary ? (area.has-hover ? Theme.accent.with-alpha(0.86) : Theme.accent)
             : root.icon-cell ? Theme.accent.with-alpha(area.pressed ? 0.19 : area.has-hover ? 0.10 : 0)
-            : root.tab ? Theme.accent.with-alpha(area.has-hover ? 0.06 : 0)
             : root.selected || area.has-hover ? Theme.selected : root.field ? Theme.field : root.disclosure ? Theme.soft : Theme.selected.with-alpha(0);
         animate background { duration: Theme.reduce-motion || root.primary || root.disclosure ? 0ms : 110ms; easing:ease-out; }
         border-width:key.has-focus || (root.icon-cell && root.selected) ? 1px : 0px; border-color:Theme.accent;
@@ -75,7 +77,7 @@ export component Action inherits Rectangle {
         commands:"M7 0V14M0 7H14";
     }
     Text { x:root.settings || root.add ? 21px : 0px; width:parent.width - self.x - (root.disclosure ? 20px : 0px);
-        text:root.label; color:root.primary ? Theme.on-accent : root.tab && !root.selected ? Theme.muted : Theme.accent; font-size:13px;
+        text:root.label; color:root.primary ? Theme.on-accent : Theme.accent; font-size:13px;
         font-weight:600; horizontal-alignment:center; vertical-alignment:center; }
     if root.disclosure: Path {
         x:parent.width - 24px; y:(parent.height - 6px)/2;
@@ -97,26 +99,60 @@ export component Action inherits Rectangle {
 export component Tabs inherits Rectangle {
     in property <[string]> labels;
     in property <int> active;
-    in property <bool> subtle;
     callback choose(int);
     height:36px;
     private property <length> slot:root.width/max(1,root.labels.length);
-    background:root.subtle ? Theme.soft : transparent;
+    // Only changes in selection animate. During a resize the slot stays under its label.
+    private property <float> position:max(0,root.active);
+    animate position {duration:Theme.reduce-motion ? 0ms : 210ms; easing:cubic-bezier(0.23,1,0.32,1);}
+    background:Theme.soft;
     border-radius:18px;
-    Rectangle {
-        visible:root.active >= 0;
-        width:root.subtle ? root.slot - 6px : 44px; height:root.subtle ? 30px : 3px;
-        y:root.subtle ? 3px : parent.height + 8px; border-radius:self.height/2;
-        x:(root.slot - self.width)/2 + max(0,root.active) * root.slot;
-        background:root.subtle ? (Theme.dark ? Theme.selected : Theme.panel) : Theme.accent;
-        border-width:root.subtle && Theme.dark ? 1px : 0px;
-        border-color:Theme.accent.with-alpha(0.55);
-        animate x {duration:Theme.reduce-motion ? 0ms : 225ms; easing:cubic-bezier(0.23,1,0.32,1);}
+    accessible-role:tab-list;
+    accessible-item-count:root.labels.length;
+    accessible-delegate-focus:root.active;
+    forward-focus:keys;
+    keys:=FocusScope {
+        key-pressed(e)=>{
+            if e.text==Key.LeftArrow || e.text==Key.RightArrow || e.text==Key.Home || e.text==Key.End {
+                if root.labels.length==0 {return reject;}
+                let target=clamp(e.text==Key.Home ? 0 : e.text==Key.End ? root.labels.length - 1 :
+                    root.active + (e.text==Key.LeftArrow ? -1 : 1),0,root.labels.length - 1);
+                if target!=root.active {root.choose(target);}
+                return accept;
+            }
+            if (e.text==Key.Return || e.text==" ") && root.active>=0 {root.choose(root.active);return accept;}
+            reject
+        }
     }
-    for title[index] in root.labels: Action {
-        x:3px + index * root.slot; width:root.slot - 6px; y:root.subtle ? 3px : 0px;
-        control-height:root.subtle ? 30px : 36px; tab:true; selected:root.active == index;
-        label:title; clicked=>{root.choose(index);}
+    Rectangle {
+        visible:root.active>=0;
+        width:root.slot - 6px;height:30px;y:3px;border-radius:15px;
+        x:3px + root.position * root.slot;
+        background:Theme.dark ? Theme.selected : Theme.panel;
+        border-width:Theme.dark ? 1px : 0px;
+        border-color:Theme.accent.with-alpha(0.55);
+    }
+    for title[index] in root.labels: Rectangle {
+        x:index*root.slot;width:root.slot;
+        accessible-role:tab;
+        accessible-label:title;
+        accessible-item-index:index;
+        accessible-item-selectable:true;
+        accessible-item-selected:root.active==index;
+        accessible-action-default=>{keys.focus();root.choose(index);}
+        Rectangle {
+            x:3px;y:3px;width:parent.width - 6px;height:30px;border-radius:15px;
+            background:Theme.accent.with-alpha(index==root.active ? 0 : hit.pressed ? 0.12 : hit.has-hover ? 0.06 : 0);
+            animate background {duration:Theme.reduce-motion ? 0ms : 100ms;}
+            border-width:keys.has-focus && index==root.active ? 1px : 0px;
+            border-color:Theme.accent;
+        }
+        Text {
+            text:title;color:root.active==index ? Theme.accent : Theme.muted;
+            horizontal-alignment:center;vertical-alignment:center;font-size:13px;font-weight:600;
+            accessible-role:none;
+        }
+        hit:=TouchArea {mouse-cursor:pointer;clicked=>{keys.focus();root.choose(index);}}
     }
 }
 
@@ -154,7 +190,7 @@ export component Meter inherits Rectangle {
         height: parent.height;
         visible: self.width > 0px;
         border-radius: min(self.width, self.height) / 2;
-        background: root.warm ? (Theme.dark ? #e8ad70 : #ca7b3c) : Theme.dynamic ? Theme.accent : Theme.dark ? #9cb89c : #79947b;
+        background: root.warm ? (Theme.dark ? #e8ad70 : #ca7b3c) : Theme.accent;
     }
 }
 export struct MemberIcon { key:string, title:string, art:image, tint:color, payload:string, preset:string }
@@ -183,3 +219,5 @@ export component MemberMark inherits Rectangle {
         }
     }
 }
+
+export struct Row { member-key:string, paid:string, start-label:string, source:int, pinned:bool, label:string, badge:MemberIcon, date:string, calendar:string, remaining:string, fraction:float, percent:int, progress-note:string, days:int, soon:bool, expired:bool }

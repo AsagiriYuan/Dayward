@@ -1,6 +1,6 @@
 //! Move the whole deck in physical desktop coordinates. Explorer child windows
 //! only need parent-relative coordinates at the final SetWindowPos call.
-use crate::{Board, Card, Deck, desktop, persist, refresh_frost, store::Store};
+use crate::{Board, Card, Deck, desktop, persist, store::Store};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 use std::{
@@ -246,8 +246,19 @@ fn place(
     Ok(position)
 }
 
+// The tray HWND and the deck run on the same UI thread. Mark old input
+// stale synchronously, without re-entering Slint from a Windows broadcast.
+thread_local! {
+    static INPUT_EPOCH: Cell<u64> = const { Cell::new(0) };
+}
+
+pub(crate) fn interrupt_drag() {
+    INPUT_EPOCH.set(INPUT_EPOCH.get().wrapping_add(1));
+}
+
 #[derive(Clone, Copy)]
 struct Press {
+    epoch: u64,
     start: POINT,
     offset: [i32; 2],
     dpi: u32,
@@ -321,6 +332,7 @@ impl Controller {
         self.screens.replace(displays::available(&card));
         let dpi = (card.window().scale_factor() * 96.).round() as u32;
         self.press.set(Some(Press {
+            epoch: INPUT_EPOCH.get(),
             start,
             offset: [start.x - rect.left, start.y - rect.top],
             dpi,
@@ -346,6 +358,13 @@ impl Controller {
         let ui = self.ui.unwrap();
         if !ui.get_desktop_visible() {
             self.stop(&card);
+            return;
+        }
+        if press.epoch != INPUT_EPOCH.get() {
+            self.stop(&card);
+            if press.moved && desktop::window_alive(card.window()) {
+                self.restore();
+            }
             return;
         }
         let Some(point) = cursor() else {
@@ -388,7 +407,6 @@ impl Controller {
 
     fn commit(&self, position: Option<Position>, locked: bool) {
         let ui = self.ui.unwrap();
-        let card = self.card.unwrap();
         let mut next = self.data.borrow().clone();
         let moved = position != next.desktop_position;
         next.desktop_position = position;
@@ -403,9 +421,6 @@ impl Controller {
             if moved {
                 self.restore();
             }
-        }
-        if ui.get_desktop_visible() && moved {
-            refresh_frost(&ui, &card);
         }
     }
 }
@@ -518,6 +533,7 @@ mod tests {
         let right = screen(2, 1600, 0, 144);
         let screens = [main, right];
         let press = Press {
+            epoch: INPUT_EPOCH.get(),
             start: POINT { x: 400, y: 400 },
             offset: [60, 40],
             dpi: 96,

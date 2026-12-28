@@ -13,7 +13,7 @@ use windows_sys::Win32::{
 };
 
 const PER_MATERIAL: usize = 18;
-const MATERIALS: [i32; 3] = [0, 1, 2];
+const MATERIALS: [i32; 2] = [0, 1];
 static PASSED: AtomicUsize = AtomicUsize::new(0);
 
 pub fn start(ui: Board, card: Card, tray: Rc<tray::Tray>) {
@@ -114,17 +114,15 @@ pub fn start_passive(board: &Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>
     PASSED.store(0, Ordering::Relaxed);
     let ui = board.clone_strong();
     slint::Timer::single_shot(Duration::from_millis(550), move || {
-        passive_sample(ui, cards, tray, 0, 0);
+        passive_sample(ui, cards, tray, 0);
     });
 }
 
-fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: usize, wait: u8) {
+fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: usize) {
     let cover = COVER.get();
     let material = MATERIALS[n / PER_MATERIAL];
-    let live = std::env::var_os("DAYWARD_RUN_WALLPAPER_ENGINE_TEST").is_some();
-    if n.is_multiple_of(PER_MATERIAL) && wait == 0 {
+    if n.is_multiple_of(PER_MATERIAL) {
         ui.set_desktop_material(material);
-        ui.set_live_wallpaper(live && material == 2);
         ui.invoke_appearance_changed();
         tray.simulate_taskbar(true);
     }
@@ -135,107 +133,18 @@ fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: us
     if let Err(error) = check_cover(&ui, &card, cover, material) {
         return abort_probe(error);
     }
-    let waiting = live && material == 2 && !card.get_live_frost_active();
-    if waiting && wait >= 80 {
-        return abort_probe(ui.get_live_wallpaper_status().to_string());
-    }
-    let (next, delay) = if waiting { (n, wait + 1) } else { (n + 1, 0) };
+    let next = n + 1;
     PASSED.store(next, Ordering::Relaxed);
-    if !waiting && next.is_multiple_of(PER_MATERIAL) {
-        if !tray.is_visible() {
-            return abort_probe("Tray missing after taskbar recovery".into());
-        }
-        eprintln!(
-            "Quiet material {material}: {PER_MATERIAL} checks, live={}",
-            card.get_live_frost_active()
-        );
+    if next.is_multiple_of(PER_MATERIAL) && !tray.is_visible() {
+        return abort_probe("Tray missing after taskbar recovery".into());
     }
     if next == MATERIALS.len() * PER_MATERIAL {
-        if live {
-            let cycles = if std::env::var_os("DAYWARD_RUN_WALLPAPER_STRESS_TEST").is_some() {
-                20
-            } else {
-                1
-            };
-            suspend_capture(ui, card, tray, cycles);
-        } else {
-            tray.invoke(tray::Action::Exit);
-        }
+        tray.invoke(tray::Action::Exit);
     } else {
         slint::Timer::single_shot(Duration::from_millis(50), move || {
-            passive_sample(ui, cards, tray, next, delay)
+            passive_sample(ui, cards, tray, next)
         });
     }
-}
-
-fn suspend_capture(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8) {
-    if live_wallpaper::running_workers() != 1 {
-        return abort_probe("Expected one live capture worker before fullscreen".into());
-    }
-    // Inject only monitor bounds. Let the real timer, capture thread and
-    // wallpaper stream handle suspension and reconnection.
-    live_wallpaper::TEST_COVER_MONITOR.set(true);
-    wait_for_shutdown(ui, card, tray, remaining, 0);
-}
-
-fn wait_for_shutdown(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8, attempt: u8) {
-    let disabled = remaining == 0;
-    let cleared = !card.get_live_frost_active() && card.get_live_frost_image().size().width == 0;
-    let paused = disabled || live_wallpaper::TEST_INTERVAL.get() == Duration::from_millis(500);
-    if cleared && paused && live_wallpaper::running_workers() == 0 {
-        if disabled {
-            eprintln!("Wallpaper disabled: frame cleared, capture worker exited");
-            tray.invoke(tray::Action::Exit);
-        } else {
-            live_wallpaper::TEST_COVER_MONITOR.set(false);
-            verify_reconnect(ui, card, tray, remaining, 0);
-        }
-        return;
-    }
-    if attempt >= 40 {
-        live_wallpaper::TEST_COVER_MONITOR.set(false);
-        return abort_probe(format!(
-            "Wallpaper shutdown timeout: cleared={cleared}, paused={paused}, workers={}",
-            live_wallpaper::running_workers()
-        ));
-    }
-    slint::Timer::single_shot(Duration::from_millis(100), move || {
-        wait_for_shutdown(ui, card, tray, remaining, attempt + 1)
-    });
-}
-
-fn verify_reconnect(ui: Board, card: Card, tray: Rc<tray::Tray>, remaining: u8, attempt: u8) {
-    if let Err(error) = check_cover(&ui, &card, COVER.get(), 2) {
-        return abort_probe(error);
-    }
-    if !card.get_live_frost_active() {
-        if attempt >= 40 {
-            return abort_probe("Wallpaper did not resume".into());
-        }
-        slint::Timer::single_shot(Duration::from_millis(100), move || {
-            verify_reconnect(ui, card, tray, remaining, attempt + 1)
-        });
-        return;
-    }
-    if live_wallpaper::TEST_INTERVAL.get() != live_wallpaper::FRAME_INTERVAL
-        || card.get_live_frost_image().size().width == 0
-    {
-        return abort_probe("Capture resumed without a live frame at normal cadence".into());
-    }
-    eprintln!(
-        "Wallpaper resumed in about {} ms, {} cycles left",
-        attempt as u32 * 100,
-        remaining - 1
-    );
-    if remaining > 1 {
-        return suspend_capture(ui, card, tray, remaining - 1);
-    }
-    ui.set_live_wallpaper(false);
-    ui.invoke_appearance_changed();
-    if card.get_live_frost_active() || card.get_live_frost_image().size().width > 0 {
-        return abort_probe("Disabled wallpaper still retains a captured frame".into());
-    }
-    wait_for_shutdown(ui, card, tray, 0, 0);
 }
 
 fn check_cover(ui: &Board, card: &Card, cover: HWND, material: i32) -> Result<(), String> {

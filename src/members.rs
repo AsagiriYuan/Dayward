@@ -1,8 +1,9 @@
 //! Translate saved memberships into one shared board and desktop model.
 use super::{Board, Card, Row, date_from_parts, parse_period, parts, set_desktop_display};
-use crate::store::{self, DESKTOP_LIMIT, Member, Period, Store, Unit, today};
+use crate::domain::Validity;
+use crate::store::{self, DESKTOP_LIMIT, Member, Store, Unit, today};
 use chrono::{Datelike, NaiveDate};
-use slint::{ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::Cell;
 
 pub(super) fn calendar_date(end: NaiveDate, now: NaiveDate) -> slint::SharedString {
@@ -31,6 +32,16 @@ fn member_row(source: usize, member: &Member, now: NaiveDate) -> Row {
         "开通日与到期日相同，无法计算进度".into()
     };
     Row {
+        member_key: member.id.to_string().into(),
+        paid: if member.payments.is_empty() {
+            Default::default()
+        } else {
+            member.payments.amount().into()
+        },
+        start_label: member
+            .start
+            .map_or_else(|| "未填写".into(), |v| v.to_string())
+            .into(),
         source: source as i32,
         label: member.name.as_str().into(),
         badge: crate::icons::for_member(member),
@@ -47,25 +58,8 @@ fn member_row(source: usize, member: &Member, now: NaiveDate) -> Row {
         percent,
         progress_note: progress_note.into(),
         expired: days < 0,
-        soon: (0..=14).contains(&days),
+        soon: pending.is_none() && (0..=14).contains(&days),
     }
-}
-
-// Filtering must not rebuild the desktop model or restart wallpaper capture.
-pub(super) fn filter_rows(ui: &Board) {
-    let all = ui.get_all_rows();
-    let picked = ui.get_picked_date();
-    if !picked.is_empty() {
-        ui.set_rows(ModelRc::new(all.filter(move |row| row.date == picked)));
-        return;
-    }
-    let rows = match ui.get_filter() {
-        0 => ModelRc::new(all.filter(|row| !row.expired)),
-        1 => ModelRc::new(all.filter(|row| row.soon)),
-        2 => ui.get_expired_rows(),
-        _ => all,
-    };
-    ui.set_rows(rows);
 }
 
 pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
@@ -104,9 +98,8 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
     crate::spending::refresh(ui, s, &rows);
     crate::icons::update_options(ui, &rows);
     ui.set_all_rows(ModelRc::new(VecModel::from(rows)));
-    ui.set_expired_rows(ModelRc::new(ui.get_all_rows().filter(|row| row.expired)));
     crate::journal::refresh(ui);
-    filter_rows(ui);
+    crate::presentation::filter_rows(ui);
     let count_changed = ui.get_desktop_count() != items.len() as i32;
     ui.set_desktop_count(items.len() as i32);
     if items.is_empty()
@@ -119,6 +112,40 @@ pub(super) fn refresh(ui: &Board, card: &Card, s: &Store) {
     card.invoke_repaint_desktop();
     if count_changed && ui.get_desktop_visible() {
         crate::card_style::after_resize(ui, card);
+    }
+}
+
+// Compare only editable inputs. Navigation, focus and hidden date fields are not edits.
+#[derive(PartialEq)]
+struct Draft {
+    name: slint::SharedString,
+    icon: slint::SharedString,
+    custom: Option<(slint::SharedString, slint::SharedString)>,
+    start: Option<super::DateParts>,
+    end: Option<super::DateParts>,
+    period: Option<(slint::SharedString, i32)>,
+    amount: slint::SharedString,
+    pinned: bool,
+}
+
+impl Draft {
+    fn read(ui: &Board) -> Self {
+        let by_period = ui.get_date_mode() == 1;
+        let icon = ui.get_icon_key();
+        let custom = (icon == "custom").then(|| {
+            let image = ui.get_custom_icon();
+            (image.title, image.payload)
+        });
+        Self {
+            name: ui.get_member_name(),
+            icon,
+            custom,
+            start: (by_period || ui.get_has_start()).then(|| ui.get_start()),
+            end: (!by_period).then(|| ui.get_end()),
+            period: by_period.then(|| (ui.get_period_amount(), ui.get_period_unit())),
+            amount: ui.get_paid_amount(),
+            pinned: ui.get_pinned(),
+        }
     }
 }
 
@@ -156,6 +183,11 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
             .unwrap_or_default()
             .into(),
     );
+    ui.set_member_count(member.map_or(0, |m| m.payments.count() as i32));
+    let prior = member.map_or(0, |m| m.payments.prior_total());
+    ui.on_projected_total(move |current, next| {
+        crate::spending::Payments::projected(prior, &current, &next).into()
+    });
     ui.set_member_total(
         member
             .filter(|m| !m.payments.is_empty())
@@ -181,51 +213,27 @@ pub(super) fn open_editor(ui: &Board, selected: &Cell<Option<u64>>, member: Opti
     ui.set_message("".into());
     ui.set_open_date(0);
     ui.set_more_options(false);
-    ui.set_editing(true);
-}
-
-struct Validity {
-    start: Option<NaiveDate>,
-    end: NaiveDate,
-    period: Option<Period>,
-}
-
-impl Validity {
-    fn extend(self, extra: Period, now: NaiveDate) -> Option<Self> {
-        let end = extra.end(self.end.max(now))?;
-        if self.end <= now {
-            return Some(Self {
-                start: Some(now),
-                end,
-                period: Some(extra),
-            });
+    ui.set_discarding(false);
+    let original = Draft::read(ui);
+    let weak = ui.as_weak();
+    ui.on_draft_changed(move || {
+        let ui = weak.unwrap();
+        if Draft::read(&ui) != original {
+            return true;
         }
-        // A calendar month can clamp at month end. Only keep a combined period
-        // if opening and saving the editor would reproduce the exact new date.
-        let period = self.period.and_then(|old| {
-            let (unit, amount) = match (old.unit, extra.unit) {
-                (Unit::Month, Unit::Year) => (
-                    Unit::Month,
-                    old.amount.checked_add(extra.amount.checked_mul(12)?)?,
-                ),
-                (Unit::Year, Unit::Month) => (
-                    Unit::Month,
-                    old.amount.checked_mul(12)?.checked_add(extra.amount)?,
-                ),
-                (Unit::Day, Unit::Month | Unit::Year) | (Unit::Month | Unit::Year, Unit::Day) => {
-                    return None;
-                }
-                _ => (old.unit, old.amount.checked_add(extra.amount)?),
-            };
-            let combined = Period { amount, unit };
-            (combined.end(self.start?)? == end).then_some(combined)
-        });
-        Some(Self {
-            start: self.start,
-            end,
-            period,
-        })
-    }
+        if ui.get_renewing() {
+            return !ui.get_renew_paid().is_empty() || ui.get_renew_preset() != 0;
+        }
+        if ui.get_choosing_icon() && ui.get_customizing() {
+            let (name, image) = original
+                .custom
+                .clone()
+                .unwrap_or_else(|| (original.name.clone(), Default::default()));
+            return ui.get_platform_name() != name || ui.get_platform_draft().payload != image;
+        }
+        false
+    });
+    ui.set_editing(true);
 }
 
 fn editor_dates(ui: &Board) -> Result<Validity, &'static str> {
@@ -413,97 +421,6 @@ mod tests {
     use chrono::Days;
 
     #[test]
-    fn early_renewal_keeps_the_original_start_and_clamps_at_month_end() {
-        let date = |m, d| NaiveDate::from_ymd_opt(2028, m, d).unwrap();
-        let month = Period {
-            unit: Unit::Month,
-            amount: 1,
-        };
-        let first = Validity {
-            start: Some(date(1, 1)),
-            end: date(1, 31),
-            period: None,
-        };
-        let start = first.start;
-        let next = first.extend(month, date(1, 1)).unwrap();
-        assert_eq!(next.end, date(2, 29));
-        assert_eq!(next.start, start);
-        let clipped = Validity {
-            start: Some(date(1, 31)),
-            end: date(2, 29),
-            period: Some(month),
-        }
-        .extend(month, date(2, 5))
-        .unwrap();
-        assert_eq!(clipped.end, date(3, 29));
-        assert!(clipped.period.is_none());
-        let no_start = Validity {
-            start: None,
-            end: date(2, 29),
-            period: None,
-        }
-        .extend(
-            Period {
-                unit: Unit::Year,
-                amount: 1,
-            },
-            date(1, 1),
-        )
-        .unwrap();
-        assert_eq!(no_start.end.to_string(), "2029-02-28");
-        assert!(no_start.start.is_none());
-    }
-
-    #[test]
-    fn lapsed_members_restart_today_and_future_members_keep_their_start() {
-        let today = NaiveDate::from_ymd_opt(2027, 1, 31).unwrap();
-        let month = Period {
-            unit: Unit::Month,
-            amount: 1,
-        };
-        for end in [today, today - Days::new(16)] {
-            let renewed = Validity {
-                start: Some(today - Days::new(45)),
-                end,
-                period: None,
-            }
-            .extend(month, today)
-            .unwrap();
-            assert_eq!(renewed.start, Some(today));
-            assert_eq!(renewed.end.to_string(), "2027-02-28");
-            assert_eq!(renewed.period.unwrap().amount, 1);
-        }
-        let start = today + Days::new(2);
-        let future = Validity {
-            start: Some(start),
-            end: month.end(start).unwrap(),
-            period: Some(month),
-        };
-        let renewed = future
-            .extend(
-                Period {
-                    unit: Unit::Year,
-                    amount: 1,
-                },
-                today,
-            )
-            .unwrap();
-        assert_eq!(renewed.start, Some(start));
-        assert_eq!(renewed.period.unwrap().amount, 13);
-        assert_eq!(renewed.end.to_string(), "2028-03-02");
-        let limit = NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
-        assert!(
-            Validity {
-                start: None,
-                end: limit,
-                period: None
-            }
-            .extend(month, today)
-            .is_none()
-        );
-    }
-
-    #[test]
     fn shared_rows_cover_expiry_thresholds_and_progress() {
         let now = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
         let mut member = Member {
@@ -533,5 +450,13 @@ mod tests {
         let pending = member_row(2, &member, now);
         assert_eq!(pending.remaining, "尚未开通");
         assert!(pending.fraction < 0.);
+
+        member.start = Some(now - Days::new(3));
+        member.end = now + Days::new(28);
+        let active = member_row(2, &member, now);
+        assert_eq!((active.days, active.percent), (28, 90));
+        assert!(active.paid.is_empty());
+        member.payments.update("0", None).unwrap();
+        assert_eq!(member_row(2, &member, now).paid, "0.00");
     }
 }
