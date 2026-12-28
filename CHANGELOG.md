@@ -1,5 +1,13 @@
 # 更新记录
 
+## v0.2.0-rc.1 · Studio 本地候选版
+
+- 重做「我的订阅」，在同一窗口搜索、筛选、查看详情和记录续费。侧栏可展开到期日历。
+- 统一日期轮盘、账本、桌面卡与设置的交互，改善小窗口布局、长名称显示和分段控件键盘操作。
+- 订阅与桌面组件列表按可见区域加载，补充 500 项操作和空闲占用测试。[验收记录](docs/studio/acceptance.md)
+- 移除壁纸磨砂，主窗口和桌面卡各自保留纯色与 Windows Acrylic。
+- 升级前导出 JSON 备份并完全退出旧版。两个版本共用本机存档，格式 3 无法由 Preview 1 打开。
+
 ## [v0.1.0-rc.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-rc.1) · 候选版
 
 本节汇总自 [v0.1.0-preview.1](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.1.0-preview.1) 以来的变化，包含未单独发布的 preview.2 至 preview.11。

@@ -78,9 +78,9 @@ jobs:
           cat > notes.md <<EOF
           ## 循日 Dayward · Windows 11 x64
 
-          下载 **$file**，完整解压后运行 **dayward.exe**。已有版本请先从托盘退出，建议在设置中导出备份。
+          下载 **$file**，完整解压后运行 **dayward.exe**。升级前，请在「设置 → 备份与恢复」导出 JSON，再从托盘退出旧版。
 
-          订阅手帐支持月历筛选、实付账本、最多三张桌面卡、提前提醒和备份恢复。升级前先导出 JSON。含消费记录的存档使用格式 3，Preview 1 无法打开。实际游戏和混合缩放多屏仍需更多验证。
+          在「我的订阅」搜索、筛选或按到期日历查看订阅。支持实付账本、最多三张桌面卡和提前提醒。含消费记录的存档使用格式 3，Preview 1 无法打开。实际游戏和混合缩放多屏仍需更多验证。
 
           [使用手册](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/guide.md) · [本版源码](https://github.com/$GH_REPO/tree/$GITHUB_REF_NAME) · [变更记录](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)
 

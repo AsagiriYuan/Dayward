@@ -177,6 +177,11 @@ cargo build --locked --release
 ./scripts/Test-Package.ps1
 ```
 
-- [ ] 单独执行原生专项和 `Test-Package.ps1 -SmokeTest`。全新 Windows 环境解压候选包，验证中文路径、启动、关闭、升级与回退。
-- [ ] 核对 Cargo、Windows 产品版本、预发布标记、许可证、图标声明、试用说明与校验文件。本地 ZIP 和 CI 下载包分别验证。用原生截图更新 README 和指南。
+### v0.2.0-rc.1 本地验收
+
+- [x] 现有程序保持运行，使用 `--target-dir target/studio-safety` 构建 Release，打包、校验均显式指定 `-Executable target/studio-safety/release/dayward.exe`。格式检查、Clippy 严格检查和 Release 测试通过。开启 GUI 与样式输入测试，串行执行含 ignored 在内的 60 项，失败 0 项。
+- [x] 用示例数据生成 6 张 Windows 原生截图，更新 README、使用手册、试用说明和更新日志。
+- [x] 本地 ZIP 共 9,183,690 字节，SHA-256 为 `32c1da1c6216e4c66eef4fe6c714148364bc236a6e08049e7134b3c97abec7b3`。此摘要只对应本次压缩包。核对校验文件、程序、GPL 许可、试用说明与第三方声明。中文含空格目录解压后程序哈希一致，文件及产品版本均为 `0.2.0-rc.1`，预发布标记为真。
+- [ ] 在没有其他循日实例运行时，对上述程序路径执行 `./scripts/Test-Package.ps1 -Executable target/studio-safety/release/dayward.exe -SmokeTest`。本次未启动解压后的程序。另在全新 Windows 环境验证启动、关闭、升级与回退。
+- [ ] 复核图标授权清单，独立验证 CI 下载包及其校验文件。保留 P2、P3 未完成的真机、辅助功能和性能专项。
 - [ ] 发生误写、丢账、无法恢复、无返回入口、抢焦点或遮挡游戏时阻断发布。其余失败和未测项目登记影响、回退与复测计划。全部必需检查通过后再决定打标签及发布。
