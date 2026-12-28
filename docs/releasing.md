@@ -11,6 +11,7 @@ cargo test --locked --release
 cargo build --locked --release
 ./scripts/New-PreviewPackage.ps1
 ./scripts/Test-Package.ps1
+./scripts/New-ReleaseNotes.ps1
 ```
 
 打包前重新编译。校验脚本会核对 Windows 文件版本、产品版本和预发布标记，避免将旧程序打进新版压缩包。打包脚本按 Cargo.toml 中的版本命名文件，读取 Cargo.lock 和 Windows 依赖树。许可声明来自 Cargo 本地依赖源码，缺失许可会中止打包。Taffy 0.15.1 的 MIT 文本取自[对应源码提交](https://github.com/DioxusLabs/taffy/blob/0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a/LICENSE)。更新依赖时复核声明及脚本中的共享许可映射。
@@ -151,6 +152,12 @@ $bench = @{ Isolated = $true }
 
 - 默认先打开主窗，确认三卡挂载后关闭主窗。`-QuietLogin` 直接从静默登录路径启动三卡，`-TrayOnly` 仅显示托盘图标。两者都不登记登录启动项。启动时约每 50 毫秒检查一次前台及顶层窗口，共 60 次。预热后随采样复查，不能排除采样间隙的短暂切换。
 - `-BoardOnly` 单测主窗。`-Acrylic` 校验对应窗口的系统材质，发生回退即终止。托盘使用 Shell 图标查询，桌面卡使用窗口归属和挂载状态检查。正式版的默认脚本禁止与其他循日实例混跑。
+
+## 预览发布说明
+
+`scripts/New-ReleaseNotes.ps1` 从 CHANGELOG.md 第一条二级标题读取当前版本，标题使用 `## v0.2.0-rc.1 · Studio 候选版` 这样的格式。其下的小节用三级标题。脚本核对 Cargo 版本与 ZIP 校验值，生成 `target/packages/notes.md`。本地预览中的链接指向将要创建的标签，发布前可先检查仓库内对应文件。其他仓库可传 `-Repository 所有者/仓库名`。
+
+发布任务使用同一次构建生成的说明。下载构建产物后会重新计算压缩包的 SHA-256，并核对说明里的值。不同时间打出的 ZIP 可能有不同哈希，勿把本机的哈希写死在发布文案中。
 
 ## 发布步骤
 

@@ -46,12 +46,14 @@ jobs:
         run: |
           ./scripts/New-PreviewPackage.ps1
           ./scripts/Test-Package.ps1
+          ./scripts/New-ReleaseNotes.ps1 -Repository $env:GITHUB_REPOSITORY
       - uses: actions/upload-artifact@v4
         with:
           name: Dayward-windows-x64
           path: |
             target/packages/Dayward-*.zip
             target/packages/Dayward-*.zip.sha256
+            target/packages/notes.md
           if-no-files-found: error
 
   release:
@@ -75,15 +77,6 @@ jobs:
           sha256sum --check "$file.sha256"
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          cat > notes.md <<EOF
-          ## 循日 Dayward · Windows 11 x64
-
-          下载 **$file**，完整解压后运行 **dayward.exe**。升级前，请在「设置 → 备份与恢复」导出 JSON，再从托盘退出旧版。
-
-          在「我的订阅」搜索、筛选或按到期日历查看订阅。支持实付账本、最多三张桌面卡和提前提醒。含消费记录的存档使用格式 3，Preview 1 无法打开。实际游戏和混合缩放多屏仍需更多验证。
-
-          [使用手册](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/guide.md) · [本版源码](https://github.com/$GH_REPO/tree/$GITHUB_REF_NAME) · [变更记录](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)
-
-          SHA-256 · $(cut -d ' ' -f 1 "$file.sha256")
-          EOF
+          test -s notes.md
+          grep -Fq "SHA-256 · $(sha256sum "$file" | cut -d ' ' -f 1)" notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "循日 Dayward $GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}" "$file" "$file.sha256"
