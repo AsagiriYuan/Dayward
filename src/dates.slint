@@ -10,7 +10,7 @@ component WheelColumn inherits Rectangle {
 
     private property <int> steps: 0;
     private property <float> animated-steps: root.steps;
-    private property <float> position: Theme.reduce-motion ? root.value : root.value - root.steps + root.animated-steps;
+    private property <float> position: Theme.reduce-motion ? root.value : clamp(root.value - root.steps + root.animated-steps,root.minimum,root.maximum);
     private property <int> anchor-number: floor(root.position);
     animate animated-steps { duration: Theme.reduce-motion ? 0ms : 190ms; easing: cubic-bezier(0.22, 0.78, 0.24, 1); }
     function step(delta: int) {
@@ -47,8 +47,9 @@ component WheelColumn inherits Rectangle {
             y: 34px + (self.number - root.position) * 34px;
             horizontal-alignment: center;
             vertical-alignment: center;
-            color: abs(self.number - root.position) < 0.5 ? Theme.accent : Theme.muted;
-            font-size:abs(self.number - root.position)<0.5 ? 19px : 15px;
+            private property <float> distance: min(1,abs(self.number - root.position));
+            color:Theme.accent.mix(Theme.muted,1 - self.distance);
+            font-size:19px - 4px*self.distance;
             font-weight:abs(self.number - root.position)<0.5 ? 650 : 400;
         }
     }

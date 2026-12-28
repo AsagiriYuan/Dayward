@@ -530,8 +530,11 @@ export component Board inherits Window {
     if tab==0 { root.picked-date=""; root.filter-changed(); }
  }
  changed section => {root.receipt="";root.focus-source=-1;root.bill-source=-1;}
- private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
-     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view ? 1 : 0)
+ // Modal transitions must not shift the underlying list or its click targets.
+ private property <float> sheet-phase:root.editing ? 1 : 0;
+ animate sheet-phase {duration:Theme.reduce-motion ? 0ms : root.editing ? 190ms : 125ms; easing:cubic-bezier(0.22,0.86,0.25,1);}
+ out property <float> sheet:Theme.reduce-motion ? (root.editing ? 1 : 0) : root.sheet-phase;
+ private property <int> depth:root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view ? 1 : 0)
      : root.desktop-view ? (root.style-view ? 1 : 0) : 0;
  private property <float> section-slide:root.section;
  private property <float> depth-slide:root.depth;
@@ -937,13 +940,16 @@ export component Board inherits Window {
            stroke:Theme.accent;stroke-width:1.8px;fill:transparent;commands:"M2 8L6 12L14 4";}
        notice:=Text {x:37px;text:root.receipt-label;color:Theme.accent;vertical-alignment:center;font-size:13px;}
    }
-   if root.editing:Rectangle {
+   if root.sheet>0:Rectangle {
        background:Theme.dark ? #06070b85 : #14182452;
+       opacity:root.sheet;
+   }
+   if root.editing:Rectangle {
        TouchArea {}
        Rectangle {
        x:(parent.width - self.width)/2;
-       y:(parent.height - self.height)/2 + min(1,max(0,root.lift))*9px;
-       opacity:1 - min(1,max(0,root.lift))*0.14;
+       y:(parent.height - self.height)/2 + (1 - root.sheet)*9px;
+       opacity:0.76 + root.sheet*0.24;
        width:root.editor-width;height:min(parent.height - 20px,root.renewing ? 432px : 584px);
        background:Theme.canvas;border-radius:22px;border-color:Theme.line;border-width:1px;clip:true;
        VerticalLayout {

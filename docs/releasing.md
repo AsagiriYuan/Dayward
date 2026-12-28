@@ -85,6 +85,22 @@ cargo test --release --locked native_tests::native_flow -- --ignored --test-thre
 
 每轮在 1120 × 760 逻辑像素下，交替点击「桌面组件」与「我的订阅」12 次，随后做 20 次快速反向切换，向下滚动 100 次。测试检查目标页面、末项可点击、方向键跨屏和筛选结果。记录 `paint_us` 后的阶段名及各次 WM_PAINT 处理完成时距本阶段输入开始的微秒数。各段首值用于比较首次重绘，其余相邻差值用于比较同段重绘间隔，不跨段求差。滚动段的重绘序列相对于首个滚动输入计算。另读 `wheel_us` 获取每次滚动事件派发至下次重绘完成的微秒数。若下一次输入到达前未见重绘则记为 null，触及边界时尤其需要区分无位移与卡顿。对比前后使用同一缩放、同一优化等级，各至少三轮。软件重绘间隔不能用来推算显示器实际呈现帧率。
 
+### 原生动效绘制间隔
+
+在空闲的 Windows 交互桌面使用独立 PowerShell 7 进程。使用 780 × 570 逻辑像素的临时窗口，不调整大小。与其他专项分开执行。
+
+```powershell
+$env:DAYWARD_RUN_GUI_TEST = '1'
+$env:DAYWARD_CADENCE_TEST = '1'
+New-Item -ItemType Directory -Force target | Out-Null
+foreach ($n in 1..5) {
+    cargo test --release --locked native_tests::native_flow -- --ignored --test-threads=1 --nocapture *>"target/cad$n.log"
+    if ($LASTEXITCODE) { throw "Motion test failed on run $n" }
+}
+```
+
+每段以 `cadence_us` 输出从操作到各次 WM_PAINT 处理完成的微秒数。相邻时间戳相减得到绘制间隔。测量期间不逐帧截图。注意区分动效结束后的空闲和动画中途停顿，Windows 绘制消息不等同于实际呈现帧。专项校验快速切换后的订阅、日期、弹层状态和减少动态效果时的直接切换。
+
 ### 启动至首次点击反馈
 
 在空闲的 Windows 交互桌面用独立 PowerShell 7 进程运行。脚本会依次启动隔离测试窗口，要求主窗口使用展开的宽侧栏布局，客户区至少 1050 × 650 逻辑像素。保持窗口可见，勿移动、遮挡或点击它。每次调整程序后重新构建隔离版。

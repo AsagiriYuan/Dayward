@@ -57,6 +57,20 @@ unsafe extern "system" fn paint(
     result
 }
 
+pub(super) fn attach(hwnd: HWND) -> bool {
+    unsafe { SetWindowSubclass(hwnd, Some(paint), HOOK, 0) != 0 }
+}
+
+pub(super) fn detach(hwnd: HWND) {
+    unsafe {
+        RemoveWindowSubclass(hwnd, Some(paint), HOOK);
+    }
+}
+
+pub(super) fn take_paints() -> Vec<Instant> {
+    PAINTS.with_borrow_mut(std::mem::take)
+}
+
 pub(super) fn start(ui: &Board) {
     ui.global::<Theme>().set_reduce_motion(false);
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
@@ -65,9 +79,7 @@ pub(super) fn start(ui: &Board) {
         let Ok(hwnd) = desktop::hwnd(ui.window()) else {
             return abort_probe("no board".into());
         };
-        if ui.get_rows().row_count() != COUNT
-            || unsafe { SetWindowSubclass(hwnd, Some(paint), HOOK, 0) } == 0
-        {
+        if ui.get_rows().row_count() != COUNT || !attach(hwnd) {
             return abort_probe("interaction setup failed".into());
         }
         eprintln!(
@@ -79,7 +91,7 @@ pub(super) fn start(ui: &Board) {
     });
 }
 
-fn click(ui: &Board, x: f32, y: f32) {
+pub(super) fn click(ui: &Board, x: f32, y: f32) {
     let position = slint::LogicalPosition::new(x, y);
     let button = PointerEventButton::Left;
     for event in [
@@ -92,7 +104,7 @@ fn click(ui: &Board, x: f32, y: f32) {
 }
 
 fn report(kind: &str, start: Instant) -> bool {
-    let paints = PAINTS.with_borrow_mut(std::mem::take);
+    let paints = take_paints();
     let times: Vec<_> = paints
         .iter()
         .filter(|&&p| p >= start)
@@ -152,9 +164,7 @@ fn scroll(ui: Board, mut inputs: Vec<Instant>, start: Instant) {
             return abort_probe("missing scroll paint".into());
         }
         if let Ok(hwnd) = desktop::hwnd(ui.window()) {
-            unsafe {
-                RemoveWindowSubclass(hwnd, Some(paint), HOOK);
-            }
+            detach(hwnd);
         }
         click(&ui, 320., 679.);
         if ui.get_detail().member_key != COUNT.to_string() {

@@ -1,4 +1,5 @@
 use super::*;
+mod cadence;
 mod interaction;
 mod lifecycle;
 mod motion;
@@ -118,6 +119,10 @@ pub(super) fn schedule(
     data: &Store,
     launch: login::Launch,
 ) {
+    if cadence::requested() {
+        cadence::start(ui);
+        return;
+    }
     if lifecycle::requested() {
         lifecycle::start(ui, cards.clone(), test_tray);
         return;
@@ -1924,7 +1929,7 @@ fn native_flow() {
         assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
         return;
     }
-    if std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
+    if cadence::requested() || std::env::var_os("DAYWARD_STUDIO_TEST").is_some() {
         studio::seed();
         run().unwrap();
         assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
