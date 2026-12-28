@@ -1,4 +1,4 @@
-import { Switch, PreferenceLink, Group, Divider, Hint, MaterialSelector } from "preferences.slint";
+import { Switch, SectionTitle, Group, Divider, Hint, MaterialSelector } from "preferences.slint";
 import { Button, LineEdit, CheckBox, ScrollView, ListView, Palette, Slider } from "std-widgets.slint";
 import { Studio } from "studio.slint";
 import { Row, Theme, MemberIcon, MemberMark, Action, Fold, Tabs, Meter } from "controls.slint";
@@ -290,9 +290,6 @@ export component Board inherits Window {
  changed desktop-view => { if !root.desktop-view { root.style-view=false; } }
  in property <string> build-version;
  in-out property <bool> settings-view;
- // General preferences: overview, backgrounds, startup, about.
- in-out property <int> preference-page;
-
  in-out property <bool> reminder-view;
  in-out property <bool> backup-view;
  in-out property <bool> importing;
@@ -316,7 +313,6 @@ export component Board inherits Window {
  callback save-login();
  callback startup-apps();
  changed settings-view => {
-     root.preference-page=0;
      if root.settings-view { root.read-login(); } else { root.reminder-view=false; root.backup-view=false; }
  }
  in-out property <bool> reminders-enabled;
@@ -535,7 +531,7 @@ export component Board inherits Window {
  }
  changed section => {root.receipt="";root.focus-source=-1;root.bill-source=-1;}
  private property <int> depth:root.editing ? (root.customizing ? 4 : root.choosing-icon || root.renewing ? 3 : 2)
-     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view || root.preference-page!=0 ? 1 : 0)
+     : root.settings-view ? (root.importing ? 3 : root.backup-view ? 2 : root.reminder-view ? 1 : 0)
      : root.desktop-view ? (root.style-view ? 1 : 0) : 0;
  private property <float> section-slide:root.section;
  private property <float> depth-slide:root.depth;
@@ -556,7 +552,6 @@ export component Board inherits Window {
            else {root.cancel-editor();}
            root.message="";
        } else if root.importing { root.cancel-import(); }
-       else if root.settings-view && root.preference-page!=0 { root.preference-page=0; }
        else if root.settings-view && (root.backup-view || root.reminder-view) { root.backup-view=false; root.reminder-view=false; }
        else if root.style-view { root.style-view=false; }
        else if root.settings-view || root.desktop-view { root.settings-view=false; root.desktop-view=false; }
@@ -637,7 +632,7 @@ export component Board inherits Window {
        if root.settings-view: Tabs {
            width:294px;labels:["通用","到期提醒","备份与恢复"];
            active:root.backup-view ? 2 : root.reminder-view ? 1 : 0;
-           choose(i)=>{root.preference-page=0;root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
+           choose(i)=>{root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
        }
    }
    if (root.section==1 && root.spending-rows.length==0) ||
@@ -872,15 +867,9 @@ export component Board inherits Window {
    if root.settings-view && !root.reminder-view && !root.backup-view: ScrollView {
        vertical-stretch:1;
        VerticalLayout {
-           padding-right:8px; spacing:10px; alignment:LayoutAlignment.start;
-           if root.preference-page>0: HorizontalLayout {
-               height:36px;
-               Action {width:84px;label:"‹  通用";clicked=>{root.preference-page=0;}}
-               Text {text:root.preference-page==1 ? "背景与材质" : root.preference-page==2 ? "启动" : "关于循日";
-                   font-size:16px;font-weight:600;color:Theme.ink;horizontal-alignment:center;vertical-alignment:center;horizontal-stretch:1;}
-               Rectangle {width:84px;}
-           }
-           if root.preference-page==0:Group {
+           padding-right:8px; spacing:root.height<620px ? 7px : 10px; alignment:LayoutAlignment.start;
+           Group {
+               dense:root.height<620px;
                HorizontalLayout {
                    height:40px; spacing:6px;
                    Text {text:"主题";vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
@@ -891,15 +880,9 @@ export component Board inherits Window {
                Divider {}
                Switch {text:"动态配色";trailing:true;checked <=> root.dynamic-colors;toggled=>{root.appearance-changed();}}
            }
-           if root.preference-page==0:Group {
-               dense:true;
-               PreferenceLink {label:"背景与材质";glyph:"M3 6Q3 4 5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18ZM3 16L9 10L15 16L18 13L21 16M16 7A1.5 1.5 0 1 1 16 10A1.5 1.5 0 1 1 16 7";open=>{root.preference-page=1;}}
-               Divider {}
-               PreferenceLink {label:"启动";glyph:"M12 2V12M7 5A9 9 0 1 0 17 5";open=>{root.preference-page=2;}}
-               Divider {}
-               PreferenceLink {label:"关于循日";glyph:"M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2M12 7V9M10 12H12V17M10 17H14";open=>{root.preference-page=3;}}
-           }
-           if root.preference-page==1: Group {
+           SectionTitle {text:"背景与材质";}
+           Group {
+               dense:root.height<620px;
                MaterialSelector {label:"主窗口";material <=> root.board-material;selected=>{root.appearance-changed();}}
                if root.prefer-acrylic-board && !root.board-acrylic-active:Hint {
                    text:"系统 Acrylic 暂不可用，主窗口已使用纯色。";
@@ -910,7 +893,9 @@ export component Board inherits Window {
                    text:"系统 Acrylic 暂不可用，桌面卡已使用纯色。";
                }
            }
-           if root.preference-page==2:Group {
+           SectionTitle {text:"启动";}
+           Group {
+               dense:root.height<620px;
                Switch {text:"登录 Windows 时启动循日";trailing:true;checked <=> root.login-enabled;
                    enabled:!root.login-blocked;toggled=>{root.save-login();}}
                Divider {}
@@ -924,13 +909,14 @@ export component Board inherits Window {
                    Action {width:126px;label:"Windows 启动项";clicked=>{root.startup-apps();}}
                }
            }
-           if root.preference-page==3:Group {
+           Group {
+               dense:root.height<620px;
                HorizontalLayout {
                    height:46px;spacing:12px;
                    Image {width:32px;source:root.icon;image-fit:contain;}
                    VerticalLayout {
                        alignment:center;spacing:2px;horizontal-stretch:1;
-                       Text {text:"循日  Dayward";color:Theme.ink;font-size:15px;font-weight:600;}
+                       Text {text:"关于循日  Dayward";color:Theme.ink;font-size:15px;font-weight:600;}
                        Hint {text:"Studio  ·  v"+root.build-version;}
                    }
                    Hint {text:"GPL-3.0-only";vertical-alignment:center;}

@@ -125,13 +125,52 @@ fn check_studio(ui: Board, card: Card) {
         if ui.get_spending_open() || ui.get_detail().member_key != "3" {
             return abort_probe("ledger deep link".into());
         }
-        ui.invoke_pick_member("1".into());
-        ui.invoke_edit(0);
+        // Exercise the actual detail controls after selecting a non-first row.
+        board_click(&ui, 350., 270.);
+        let chosen = ui.get_detail();
+        if chosen.member_key != "2"
+            || chosen.percent != 40
+            || chosen.paid != "25.00"
+            || chosen.pinned
+        {
+            return abort_probe("detail did not follow the selected subscription".into());
+        }
+        for expected in [true, false] {
+            board_click(&ui, 1030., 521.);
+            if ui.get_detail().member_key != "2"
+                || ui.get_detail().pinned != expected
+                || store::load()
+                    .unwrap()
+                    .members
+                    .iter()
+                    .find(|m| m.id == 2)
+                    .unwrap()
+                    .pinned
+                    != expected
+            {
+                return abort_probe("detail widget toggle did not persist".into());
+            }
+            if expected {
+                save_billing_shot(&ui, "detail-pinned");
+            }
+        }
+        board_click(&ui, 1060., 41.);
+        if !ui.get_editing() || ui.get_member_name() != chosen.label || ui.get_renewing() {
+            return abort_probe("detail edit targeted the wrong subscription".into());
+        }
         save_billing_shot(&ui, "edit-wide");
-        ui.invoke_begin_renewal();
+        send_key(&ui, slint::platform::Key::Escape);
+        board_click(&ui, 850., 585.);
+        if !ui.get_renewing() || ui.get_member_name() != chosen.label {
+            return abort_probe("detail renewal targeted the wrong subscription".into());
+        }
         save_billing_shot(&ui, "renew-wide");
-        ui.set_renewing(false);
-        ui.set_editing(false);
+        send_key(&ui, slint::platform::Key::Escape);
+        send_key(&ui, slint::platform::Key::Escape);
+        if ui.get_editing() || ui.get_detail().member_key != "2" {
+            return abort_probe("detail lost selection after cancelling renewal".into());
+        }
+        ui.invoke_pick_member("1".into());
         let items = card.get_items();
         let before = std::fs::read(store::path().unwrap()).unwrap();
         ui.set_query("plus".into());
@@ -418,11 +457,6 @@ fn capture_preferences(ui: &Board, suffix: &str) {
     if ui.get_reminder_view() || ui.get_backup_view() {
         return abort_probe("settings Home missed general".into());
     }
-    for (page, name) in [(1, "materials"), (2, "startup"), (3, "about")] {
-        ui.set_preference_page(page);
-        snap(name);
-    }
-    ui.set_preference_page(0);
     ui.set_reminder_view(true);
     snap("notifications");
     ui.set_reminders_enabled(true);

@@ -201,7 +201,7 @@ export component Studio inherits Rectangle {
                     x:16px;width:parent.width - 32px;y:self.height*i;height:parent.height/4;
                     if i>0: Rectangle {y:0px;height:1px;background:Theme.line;}
                     Text {x:0px;width:parent.width;horizontal-alignment:left;text:title;color:Theme.muted;font-size:14px;vertical-alignment:center;}
-                    if i<3:Text {x:0px;width:parent.width;text:i==0 ? root.detail.date : i==1 ? root.detail.start-label : "¥ " + root.detail.paid;
+                    if i<3:Text {x:0px;width:parent.width;text:i==0 ? root.detail.date : i==1 ? root.detail.start-label : root.detail.paid=="" ? "未记录" : "¥ " + root.detail.paid;
                         color:Theme.ink;font-size:14px;horizontal-alignment:right;vertical-alignment:center;}
                     if i==3:Action {x:parent.width - 96px;y:(parent.height - self.height)/2;width:96px;control-height:30px;
                         selected:root.detail.pinned;label:root.detail.pinned ? "已选择" : "选择此项";clicked=>{root.pin();}}

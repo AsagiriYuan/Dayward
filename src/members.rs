@@ -33,7 +33,11 @@ fn member_row(source: usize, member: &Member, now: NaiveDate) -> Row {
     };
     Row {
         member_key: member.id.to_string().into(),
-        paid: member.payments.amount().into(),
+        paid: if member.payments.is_empty() {
+            Default::default()
+        } else {
+            member.payments.amount().into()
+        },
         start_label: member
             .start
             .map_or_else(|| "未填写".into(), |v| v.to_string())
@@ -430,5 +434,13 @@ mod tests {
         let pending = member_row(2, &member, now);
         assert_eq!(pending.remaining, "尚未开通");
         assert!(pending.fraction < 0.);
+
+        member.start = Some(now - Days::new(3));
+        member.end = now + Days::new(28);
+        let active = member_row(2, &member, now);
+        assert_eq!((active.days, active.percent), (28, 90));
+        assert!(active.paid.is_empty());
+        member.payments.update("0", None).unwrap();
+        assert_eq!(member_row(2, &member, now).paid, "0.00");
     }
 }

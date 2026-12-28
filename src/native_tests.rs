@@ -1133,40 +1133,30 @@ fn verify_style_resize(ui: Board, card: Card) {
             assert_eq!(store::load().unwrap().appearance, i as i32);
         }
         click(445., 93.);
-        click(315., 207.);
-        assert_eq!(ui.get_preference_page(), 1);
         let material = ui.get_board_material();
         let deck_material = ui.get_desktop_material();
         for (i, x) in [535., 665.].into_iter().enumerate() {
-            click(x, 139.);
+            click(x, 216.);
             assert_eq!(board_material(&store::load().unwrap()), i as i32);
-            click(x, 184.);
+            click(x, 257.);
             assert_eq!(desktop_material(&store::load().unwrap()), i as i32);
         }
-        click(514., 139.);
-        click(514., 184.);
+        click(514., 216.);
+        click(514., 257.);
         assert_eq!((ui.get_board_material(), ui.get_desktop_material()), (0, 0));
-        click(535. + deck_material as f32 * 130., 184.);
-        click(535. + material as f32 * 130., 139.);
+        click(535. + deck_material as f32 * 130., 257.);
+        click(535. + material as f32 * 130., 216.);
         assert_eq!(
             (ui.get_board_material(), ui.get_desktop_material()),
             (material, deck_material)
         );
-        click(263., 84.);
-        assert_eq!(ui.get_preference_page(), 0);
-        click(315., 252.);
-        assert_eq!(ui.get_preference_page(), 2);
         save_billing_shot(&ui, "startup-input");
-        click(712., 140.);
+        click(712., 339.);
         assert!(ui.get_login_enabled() && !ui.get_quiet_login());
-        click(712., 187.);
+        click(712., 380.);
         assert!(ui.get_quiet_login());
-        click(712., 140.);
+        click(712., 339.);
         assert!(!ui.get_login_enabled() && !ui.get_quiet_login());
-        click(263., 84.);
-        click(315., 297.);
-        assert_eq!(ui.get_preference_page(), 3);
-        click(263., 84.);
         click(445. + old_theme as f32 * 82., 93.);
         assert_eq!(ui.get_appearance(), old_theme);
         click(710., 38.);

@@ -62,20 +62,10 @@ export component MaterialSelector inherits HorizontalLayout {
     }
 }
 
-export component PreferenceLink inherits Rectangle {
-    in property <string> label;
-    in property <string> glyph;
-    callback open();
-    height:40px;border-radius:9px;
-    accessible-role:button;accessible-label:root.label;
-    accessible-action-default=>{root.open();}
-    background:hit.pressed ? Theme.selected : hit.has-hover ? Theme.field : transparent;
-    animate background {duration:Theme.reduce-motion ? 0ms : 110ms;}
-    border-width:keys.has-focus ? 1px : 0px;border-color:Theme.accent;
-    Path {x:3px;y:10px;width:20px;height:20px;viewbox-width:24;viewbox-height:24;
-        commands:root.glyph;stroke:Theme.accent;stroke-width:1.6px;}
-    Text {x:36px;text:root.label;font-size:14px;color:Theme.ink;vertical-alignment:center;}
-    Path {x:parent.width - 16px;y:15px;width:6px;height:10px;commands:"M1 0L6 5L1 10";stroke:Theme.muted;stroke-width:1.5px;}
-    keys:=FocusScope {key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.open();return accept;}reject}}
-    hit:=TouchArea {mouse-cursor:pointer;clicked=>{root.open();}}
+export component SectionTitle inherits Text {
+    height:20px;
+    color:Theme.muted;
+    font-size:13px;
+    font-weight:600;
+    vertical-alignment:bottom;
 }
