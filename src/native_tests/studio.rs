@@ -148,17 +148,21 @@ fn check_studio(ui: Board, card: Card) {
         if std::fs::read(store::path().unwrap()).unwrap() != before {
             return abort_probe("browsing modified the store".into());
         }
+        ui.set_appearance(1);
         ui.set_scheme(1);
         slint::Timer::single_shot(Duration::from_millis(480), move || {
             save_billing_shot(&ui, "studio-dark");
+            capture_long_title(&ui, "long-dark");
             capture_preferences(&ui, "dark");
             ui.set_spending_open(true);
             save_billing_shot(&ui, "ledger-dark");
             ui.set_spending_open(false);
+            ui.set_appearance(0);
             ui.set_scheme(0);
             ui.window().set_size(slint::LogicalSize::new(780., 570.));
             slint::Timer::single_shot(Duration::from_millis(380), move || {
                 save_billing_shot(&ui, "studio-compact");
+                capture_long_title(&ui, "long-compact");
                 capture_preferences(&ui, "compact");
                 ui.invoke_create();
                 save_billing_shot(&ui, "add");
@@ -202,6 +206,7 @@ fn check_studio(ui: Board, card: Card) {
                 slint::Timer::single_shot(Duration::from_millis(460), move || {
                     ui.set_receipt(Default::default());
                     save_billing_shot(&ui, "studio-narrow");
+                    capture_long_title(&ui, "long-narrow");
                     board_click(&ui, 98., 25.);
                     if ui.get_detail_open() {
                         return abort_probe("narrow back action unreachable".into());
@@ -272,7 +277,30 @@ fn narrow_keyboard(ui: Board) {
             if ui.get_open_date() != 0 {
                 return abort_probe("compact date did not close".into());
             }
-            slint::quit_event_loop().unwrap();
+            if std::env::var_os("DAYWARD_MAXIMIZE_TEST").is_some() {
+                ui.set_editing(false);
+                ui.window().set_maximized(true);
+                slint::Timer::single_shot(Duration::from_millis(500), move || {
+                    if !ui.window().is_maximized() {
+                        return abort_probe("maximize was not applied".into());
+                    }
+                    save_billing_shot(&ui, "maximized");
+                    ui.window().set_maximized(false);
+                    slint::Timer::single_shot(Duration::from_millis(500), move || {
+                        let size = ui.window().size().to_logical(ui.window().scale_factor());
+                        if ui.window().is_maximized()
+                            || (size.width - 490.).abs() > 1.
+                            || (size.height - 355.).abs() > 1.
+                        {
+                            return abort_probe(format!("window size not restored: {size:?}"));
+                        }
+                        save_billing_shot(&ui, "restored");
+                        slint::quit_event_loop().unwrap();
+                    });
+                });
+            } else {
+                slint::quit_event_loop().unwrap();
+            }
         });
     });
 }
@@ -349,10 +377,47 @@ fn verify_dates(ui: &Board) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn capture_long_title(ui: &Board, name: &str) {
+    let original = ui.get_detail();
+    let mut long = original.clone();
+    long.label = "家庭共享 · Microsoft 365 家庭版｜年度订阅 · 长名称测试".into();
+    long.paid = "42949672.95".into();
+    ui.set_detail(long);
+    save_billing_shot(ui, name);
+    ui.set_detail(original);
+}
+
 fn capture_preferences(ui: &Board, suffix: &str) {
     let snap = |name: &str| save_billing_shot(ui, &format!("{name}-{suffix}"));
     ui.set_settings_view(true);
     snap("preferences");
+    if (suffix == "dark") != ui.global::<Theme>().get_dark() {
+        return abort_probe(format!("unexpected theme in {suffix}"));
+    }
+    use slint::platform::Key;
+    let x = ui
+        .window()
+        .size()
+        .to_logical(ui.window().scale_factor())
+        .width
+        - 280.;
+    board_click(ui, x, 38.);
+    send_key(ui, Key::RightArrow);
+    if !ui.get_reminder_view() {
+        return abort_probe("settings Right lost focus".into());
+    }
+    send_key(ui, Key::End);
+    if !ui.get_backup_view() {
+        return abort_probe("settings End missed backup".into());
+    }
+    send_key(ui, Key::LeftArrow);
+    if !ui.get_reminder_view() {
+        return abort_probe("settings Left missed reminders".into());
+    }
+    send_key(ui, Key::Home);
+    if ui.get_reminder_view() || ui.get_backup_view() {
+        return abort_probe("settings Home missed general".into());
+    }
     for (page, name) in [(1, "materials"), (2, "startup"), (3, "about")] {
         ui.set_preference_page(page);
         snap(name);

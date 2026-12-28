@@ -631,11 +631,11 @@ export component Board inherits Window {
        Text {text:root.settings-view ? "设置" : "桌面组件";font-size:24px;font-weight:700;
            color:Theme.ink;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
        if root.desktop-view: Tabs {
-           width:196px;subtle:true;labels:["显示内容","卡片样式"];active:root.style-view ? 1 : 0;
+           width:196px;labels:["显示内容","卡片样式"];active:root.style-view ? 1 : 0;
            choose(i)=>{root.style-view=i==1;root.message="";}
        }
        if root.settings-view: Tabs {
-           width:294px;subtle:true;labels:["通用","到期提醒","备份与恢复"];
+           width:294px;labels:["通用","到期提醒","备份与恢复"];
            active:root.backup-view ? 2 : root.reminder-view ? 1 : 0;
            choose(i)=>{root.preference-page=0;root.reminder-view=i==1;root.backup-view=i==2;root.message="";if i==0 {root.read-login();}}
        }
@@ -658,7 +658,7 @@ export component Board inherits Window {
                HorizontalLayout {
                    height:36px; spacing:4px;
                    Text { text:"卡片尺寸"; color:Theme.ink; vertical-alignment:center; }
-                   Tabs { width:232px;subtle:true;labels:["小","标准","大"];active:Deck.size-index;
+                   Tabs { width:232px;labels:["小","标准","大"];active:Deck.size-index;
                        choose(i)=>{Deck.size-index=i;root.save-style(false);}
                    }
                }
@@ -773,7 +773,7 @@ export component Board inherits Window {
                HorizontalLayout {
                    height:36px; spacing:12px;
                    Text { horizontal-stretch:1;text:"夜间免打扰"; color:Theme.ink; vertical-alignment:center; }
-                   Tabs { width:270px;subtle:true;labels:["22:00–08:00","23:00–09:00","关闭"];
+                   Tabs { width:270px;labels:["22:00–08:00","23:00–09:00","关闭"];
                        active:root.quiet-hours;choose(i)=>{root.quiet-hours=i;root.save-reminders();} }
                }
                if root.reminder-status != "": Text {text:root.reminder-status; wrap:word-wrap; color:Theme.accent;}
@@ -884,7 +884,7 @@ export component Board inherits Window {
                HorizontalLayout {
                    height:40px; spacing:6px;
                    Text {text:"主题";vertical-alignment:center;color:Theme.ink;horizontal-stretch:1;}
-                   Tabs {width:min(326px,root.width - root.rail-width - 128px);subtle:true;labels:["浅色","深色","跟随系统","跟随时间"];
+                   Tabs {width:min(326px,root.width - root.rail-width - 128px);labels:["浅色","深色","跟随系统","跟随时间"];
                        active:root.appearance;choose(i)=>{root.appearance=i;root.appearance-changed();}}
                }
                if root.appearance==3: Hint {text:"每天 07:00 切换为浅色，19:00 切换为深色。";}
@@ -1012,7 +1012,7 @@ export component Board inherits Window {
                      height:34px; spacing:10px;
                      Text { text:"续费时长"; color:Theme.ink; vertical-alignment:center; }
                      LineEdit { placeholder-text:"正整数"; text <=> root.custom-amount; edited=>{root.message="";} }
-                     Tabs { width:186px;subtle:true;labels:["天","月","年"];active:root.custom-unit;
+                     Tabs { width:186px;labels:["天","月","年"];active:root.custom-unit;
                          choose(i)=>{root.custom-unit=i;root.message="";} }
                  }
                  PaymentField {
@@ -1163,7 +1163,7 @@ export component Board inherits Window {
                      height:36px;spacing:12px;
                      Text {text:"有效期";font-weight:600;font-size:14px;color:Theme.ink;vertical-alignment:center;}
                      Tabs {
-                         width:228px;subtle:true;labels:["指定到期日","按周期计算"];active:root.date-mode;
+                         width:228px;labels:["指定到期日","按周期计算"];active:root.date-mode;
                          choose(mode)=>{if root.date-mode!=mode {
                              root.date-mode=mode;root.open-date=0;root.message="";root.confirming=false;
                          }}
@@ -1186,7 +1186,7 @@ export component Board inherits Window {
                          spacing: 8px;
                          Text { text: "会员周期"; vertical-alignment: center; color: Theme.ink; }
                          LineEdit { placeholder-text: "周期数"; text <=> root.period-amount; }
-                         Tabs {width:186px;subtle:true;labels:["天","月","年"];active:root.period-unit;choose(i)=>{root.period-unit=i;}}
+                         Tabs {width:186px;labels:["天","月","年"];active:root.period-unit;choose(i)=>{root.period-unit=i;}}
                      }
 
                      PaymentField {

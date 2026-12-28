@@ -9,7 +9,7 @@ component ProgressRing inherits Rectangle {
     private property <float> ratio: max(0,root.item.fraction);
     animate ratio { duration:Theme.reduce-motion ? 0ms : 240ms; easing:ease-out; }
     private property <float> arc: min(0.9999,root.ratio * root.reveal);
-    private property <color> tone: root.item.soon ? #ff9500 : Theme.accent;
+    private property <color> tone: root.item.soon ? Theme.due-progress : Theme.accent;
     if root.item.fraction>=0: Rectangle {
         border-radius:self.width/2; border-width:self.width*0.056;
         border-color:root.tone.with-alpha(0.18);
@@ -64,9 +64,9 @@ component SubscriptionRow inherits Rectangle {
     }
     if root.item.fraction>=0: Rectangle {
         x:parent.width - 70px;y:days.y + days.height + 3px;width:56px;height:4px;border-radius:2px;
-        background:root.selected ? Theme.accent.with-alpha(0.15) : Theme.line;
+        background:root.item.soon ? Theme.due-progress.with-alpha(0.12) : root.selected ? Theme.accent.with-alpha(0.15) : Theme.line;
         Rectangle {x:0px;width:parent.width*root.item.fraction*root.reveal;border-radius:2px;
-            background:root.item.soon ? #ff9500 : Theme.accent;}
+            background:root.item.soon ? Theme.due-progress : Theme.accent;}
     }
     keys:=FocusScope {
         key-pressed(e)=>{
@@ -121,7 +121,7 @@ export component Studio inherits Rectangle {
             }
             LineEdit {placeholder-text:"搜索订阅";text<=>root.query;edited(s)=>{root.search();}}
             if root.date=="":Tabs {
-                labels:["全部","即将到期","已到期"];active:root.filter;subtle:true;
+                labels:["全部","即将到期","已到期"];active:root.filter;
                 choose(i)=>{root.choose(i);}
             }
             if root.date!="":Action {label:root.date + " 到期     ×";selected:true;clicked=>{root.choose(0);}}
@@ -180,10 +180,18 @@ export component Studio inherits Rectangle {
                     x:root.short-view ? 0px : (parent.width - self.width)/2;y:root.short-view ? 3px : (parent.height - self.height - 74px)/2;
                     item:root.detail;reveal:root.reveal;
                 }
-                Text {x:root.short-view ? 85px : 0px;width:parent.width - self.x;y:root.short-view ? 7px : ring.y + ring.height + 10px;height:36px;
-                    font-size:root.short-view ? 18px : root.tight ? 21px : 24px;font-weight:700;color:Theme.ink;
-                    horizontal-alignment:root.short-view ? left : center;text:root.detail.label;overflow:elide;}
-                Text {x:root.short-view ? 85px : 0px;width:parent.width - self.x;y:root.short-view ? 42px : ring.y + ring.height + 48px;height:24px;
+                detail-name:=Text {
+                    x:root.short-view ? 85px : (parent.width - self.width)/2;
+                    width:root.short-view ? parent.width - 85px : min(parent.width,364px);
+                    y:root.short-view ? 0px : ring.y + ring.height + 6px;
+                    height:root.tight ? 48px : 56px;
+                    font-size:root.short-view ? 17px : root.tight ? 18px : 20px;
+                    font-weight:700;color:Theme.ink;
+                    vertical-alignment:center;horizontal-alignment:root.short-view ? left : center;
+                    text:root.detail.label;wrap:word-wrap;overflow:elide;
+                    accessible-label:root.detail.label;
+                }
+                Text {x:detail-name.x;width:detail-name.width;y:detail-name.y + detail-name.height;height:22px;
                     font-size:14px;color:Theme.muted;horizontal-alignment:root.short-view ? left : center;
                     text:ring.inspecting ? "剩余 "+root.detail.percent+"%" : root.detail.remaining;}
             }

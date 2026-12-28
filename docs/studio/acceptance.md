@@ -112,6 +112,12 @@ Windows x64，隔离临时目录，Release 输出 `target/studio-safety/release/
 
 本机 Release `target/release/dayward.exe`，SHA-256 为 `302DAFAB9D609C77CDA7A84C2AC8ACB97A871AA46D0F3CCBCC7295E5732571AC`。格式与严格 Clippy 通过。启用 `DAYWARD_RUN_GUI_TEST`、`DAYWARD_RUN_STYLE_INPUT_TEST` 后串行 60/60 通过，包含两行材质切换和存档检查。Studio 专项截图见 `target/materials/`。
 
+### P3 视觉与键盘复测 · 2026-12-28
+
+- 本机 Release `target/studio-safety/release/dayward.exe`，SHA-256 为 `3F9A60D53472D6A9B854B3B297B230CA91416EC261A678CFC73192EE89F3D0A1`。格式、严格 Clippy 与 60 项串行回归通过，含样式输入专项。
+- Studio 在 100%、125%、150%、175%、200% 模拟缩放下分别通过，覆盖宽窗明暗、780 × 570 和 490 × 355 窗口。设置分段控件依次验证右方向键、End、左方向键、Home。另在 100% 下启用 `DAYWARD_MAXIMIZE_TEST=1`，确认窗口最大化至 1920 × 1009 客户区并还原到 490 × 355。截图在 `target/interaction/final-*/`。
+- 长名称与大额数字样本仅临时替换详情显示，未写入测试账本。核对名称换行、按钮和日期位置。主题截图同时同步主题偏好与实际色板。实际读屏软件、Windows 高对比度与混合物理 DPI 切换尚未验证。
+
 ### P3 长列表与交互 · 2026-12-28
 
 在同一台 Windows 11 开发机上，1120 × 760，100% 缩放，Slint 软件渲染。以 `f0862ac` 的界面为对照，改为按可见范围创建订阅行和桌面卡选择行。两版使用相同的 Release 优化和 500 条合成订阅，按[交互专项](../releasing.md#500-条订阅交互专项)各测三轮。表内单位为毫秒，P95 采用排序后向上取整的第 95 百分位。
