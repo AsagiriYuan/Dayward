@@ -41,6 +41,21 @@ pub(super) fn start(ui: &Board, card: Card) {
     let ui = ui.clone_strong();
     ui.window().set_size(slint::LogicalSize::new(1120., 760.));
     slint::Timer::single_shot(Duration::from_millis(900), move || {
+        // A scale set while compiling Slint can freeze the UI at the wrong DPI.
+        if let Ok(value) = std::env::var("SLINT_SCALE_FACTOR") {
+            let Ok(scale_factor) = value.parse::<f32>() else {
+                return abort_probe(format!("invalid test scale {value}"));
+            };
+            let size = ui.window().size().to_logical(ui.window().scale_factor());
+            if ui.window().scale_factor() != scale_factor
+                || (size.width - 1120.).abs() > 1.
+                || (size.height - 760.).abs() > 1.
+            {
+                return abort_probe(format!(
+                    "unexpected Studio viewport {size:?} at {scale_factor}"
+                ));
+            }
+        }
         ui.global::<Theme>().set_reduce_motion(false);
         board_click(&ui, 88., 670.);
         calendar_frame(ui, 0, card);
@@ -66,7 +81,11 @@ fn calendar_frame(ui: Board, step: usize, card: Card) {
                 .any(|p| p[..3].iter().zip(bg).any(|(a, b)| a.abs_diff(*b) > 24))
         });
         let Some(y) = top else {
-            return abort_probe("missing calendar header".into());
+            save_billing_shot(&ui, "calendar-missing");
+            return abort_probe(format!(
+                "missing calendar header at step {step}, scale {scale}, size {:?}",
+                shot.size()
+            ));
         };
         eprintln!("calendar frame {step}: y={y}");
         save_billing_shot(&ui, &format!("calendar-frame-{step}"));
@@ -348,41 +367,72 @@ fn narrow_keyboard(ui: Board) {
         ui.set_spending_open(false);
         ui.invoke_create();
         save_billing_shot(&ui, "add-small");
+        ui.set_member_name("缩放测试".into());
+        ui.set_paid_amount("12.34".into());
+        ui.set_more_options(true);
         board_click(&ui, 341., 192.);
         slint::Timer::single_shot(Duration::from_millis(110), move || {
             save_billing_shot(&ui, "wheel-small");
-            if ui.get_open_date() != 2 {
-                return abort_probe("compact date did not open".into());
+            if ui.get_open_date() != 2 || ui.get_more_options() {
+                return abort_probe("compact date did not take over editor".into());
             }
-            board_click(&ui, 240., 249.);
-            if ui.get_open_date() != 0 {
-                return abort_probe("compact date did not close".into());
-            }
-            if std::env::var_os("DAYWARD_MAXIMIZE_TEST").is_some() {
-                ui.set_editing(false);
-                ui.window().set_maximized(true);
-                slint::Timer::single_shot(Duration::from_millis(500), move || {
-                    if !ui.window().is_maximized() {
-                        return abort_probe("maximize was not applied".into());
-                    }
-                    save_billing_shot(&ui, "maximized");
-                    ui.window().set_maximized(false);
-                    slint::Timer::single_shot(Duration::from_millis(500), move || {
-                        let size = ui.window().size().to_logical(ui.window().scale_factor());
-                        if ui.window().is_maximized()
-                            || (size.width - 490.).abs() > 1.
-                            || (size.height - 355.).abs() > 1.
-                        {
-                            return abort_probe(format!("window size not restored: {size:?}"));
-                        }
-                        save_billing_shot(&ui, "restored");
-                        slint::quit_event_loop().unwrap();
-                    });
-                });
-            } else {
-                slint::quit_event_loop().unwrap();
-            }
+            resize_open_picker(ui, 0);
         });
+    });
+}
+
+fn resize_open_picker(ui: Board, step: usize) {
+    let sizes = [
+        (722., 510., "wheel-regular"),
+        (721., 509., "wheel-compact"),
+        (490., 355., "wheel-restored"),
+    ];
+    let (width, height, shot) = sizes[step];
+    ui.window().set_size(slint::LogicalSize::new(width, height));
+    slint::Timer::single_shot(Duration::from_millis(220), move || {
+        save_billing_shot(&ui, shot);
+        let size = ui.window().size().to_logical(ui.window().scale_factor());
+        if (size.height - height).abs() > 1.
+            || (size.width - width).abs() > 1.
+            || ui.get_open_date() != 2
+        {
+            return abort_probe(format!("picker lost on resize {shot}: {size:?}"));
+        }
+        if step + 1 < sizes.len() {
+            return resize_open_picker(ui, step + 1);
+        }
+        board_click(&ui, 240., 249.);
+        if ui.get_open_date() != 0
+            || ui.get_member_name() != "缩放测试"
+            || ui.get_paid_amount() != "12.34"
+        {
+            return abort_probe("compact date did not close with draft intact".into());
+        }
+        save_billing_shot(&ui, "draft-restored");
+        if std::env::var_os("DAYWARD_MAXIMIZE_TEST").is_some() {
+            ui.set_editing(false);
+            ui.window().set_maximized(true);
+            slint::Timer::single_shot(Duration::from_millis(500), move || {
+                if !ui.window().is_maximized() {
+                    return abort_probe("maximize was not applied".into());
+                }
+                save_billing_shot(&ui, "maximized");
+                ui.window().set_maximized(false);
+                slint::Timer::single_shot(Duration::from_millis(500), move || {
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    if ui.window().is_maximized()
+                        || (size.width - 490.).abs() > 1.
+                        || (size.height - 355.).abs() > 1.
+                    {
+                        return abort_probe(format!("window size not restored: {size:?}"));
+                    }
+                    save_billing_shot(&ui, "restored");
+                    slint::quit_event_loop().unwrap();
+                });
+            });
+        } else {
+            slint::quit_event_loop().unwrap();
+        }
     });
 }
 

@@ -1097,14 +1097,14 @@ export component Board inherits Window {
      x:0px;y:0px;width:parent.width;height:parent.height;
      vertical-stretch: 1;
      private property <bool> picking:root.tight-form && root.open-date!=0;
-     changed content-height=>{
-         if self.picking {self.content-y=-dates.y;}
-         else if root.tight-form {self.content-y=0px;}
+     changed picking=>{
+         self.content-y=0px;
+         if self.picking {root.more-options=false;root.confirming=false;}
      }
      VerticalLayout {
          alignment:LayoutAlignment.start; padding-right:6px; padding-top:2px; padding-bottom:4px;
          spacing:root.height<610px ? 9px : 14px;
-                 HorizontalLayout {
+                 if !editor-scroll.picking: HorizontalLayout {
                      spacing:10px;
                      if !root.existing: VerticalLayout {
                          width:144px; spacing:root.tight-form ? 3px : 6px;
@@ -1151,7 +1151,7 @@ export component Board inherits Window {
                      }
                      }
                  }
-                 HorizontalLayout {
+                 if !editor-scroll.picking: HorizontalLayout {
                      height:36px;spacing:12px;
                      Text {text:"有效期";font-weight:600;font-size:14px;color:Theme.ink;vertical-alignment:center;}
                      Tabs {
@@ -1174,14 +1174,14 @@ export component Board inherits Window {
                          }
                      }
                  }
-                 if root.date-mode == 1: HorizontalLayout {
+                 if !editor-scroll.picking && root.date-mode == 1: HorizontalLayout {
                          spacing: 8px;
                          Text { text: "会员周期"; vertical-alignment: center; color: Theme.ink; }
                          LineEdit { placeholder-text: "周期数"; text <=> root.period-amount; }
                          Tabs {width:186px;labels:["天","月","年"];active:root.period-unit;choose(i)=>{root.period-unit=i;}}
                      }
 
-                     PaymentField {
+                     if !editor-scroll.picking: PaymentField {
                          label:root.existing ? "当期实付" : "订阅实付";
                          note:root.member-total=="" ? "留空不计入统计" : "累计 ¥ "+root.member-total;
                          amount <=> root.paid-amount;
