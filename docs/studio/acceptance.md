@@ -247,3 +247,22 @@ P95 按每个阶段五次全部间隔合并，采用最近秩。第二轮弹窗�
 - 缩放模拟仅验证单个进程内的布局，不能代替物理显示器之间拖动窗口或显示器热插拔。
 
 本轮 100%、125%、150%、175%、200% 均通过，包含各档最大化与还原。对照截图为各档目录下的 `wheel-small.png`、`wheel-regular.png`、`wheel-compact.png`、`wheel-restored.png` 和 `draft-restored.png`。
+
+## 桌面卡拖动中断与恢复
+
+在交互桌面启用 `DAYWARD_RUN_GUI_TEST=1`、`DAYWARD_RUN_STYLE_INPUT_TEST=1` 后执行 `cargo test --release --locked --offline -- --include-ignored --test-threads=1`。本轮 60 项通过，截图和日志在 `target/deck-review` 与 `target/deck-review.log`。
+
+- 拖动中向隔离托盘窗口发送 WM_DISPLAYCHANGE，紧接着松手。验证原位置恢复、拖动状态解除、主存档字节一致。短按与松手之间发送 PBT_APMRESUMEAUTOMATIC，主窗口保持隐藏。下一次正常拖动仍能保存。
+- 模拟 100% 主屏到 150% 副屏，移除副屏后回到主屏，将副屏改为 125% 并移动后重新接入。原生窗口和快照尺寸依次为 258 × 116、387 × 174、258 × 116、323 × 145。锁定状态保留，临时回退位置不覆盖存档。
+- 显示拓扑或电源状态中断时在窗口消息回调内标记旧手势失效。普通跨屏 DPI 消息仍允许连续拖动。没有新增空闲轮询。尚未实测物理热插拔和整机休眠。
+
+### 隔离性能复测
+
+`scripts/New-BenchmarkBuild.ps1` 通过每次暂存目录的唯一标识重新编译测试程序，共用依赖缓存。旧脚本可能沿用上次暂存的可执行文件。核对程序 SHA-256 后，分别运行 `scripts/Measure-Desktop.ps1 -Isolated -QuietLogin -WarmupSeconds 10 -SampleSeconds 45` 与追加 `-Acrylic` 的版本。三张卡，主窗口隐藏。
+
+| 三卡材质 | 专用内存均值 / 峰值 (MB) | 整机 CPU 占比 | 句柄变化 | GDI / USER 变化 |
+| --- | ---: | ---: | ---: | ---: |
+| 纯色 | 4.26 / 4.26 | 0.0000% | +1 | 0 / 0 |
+| Acrylic | 4.24 / 4.25 | 0.0033% | −1 | 0 / 0 |
+
+隔离程序 SHA-256 为 `74FDB2A5F974C4A35FDC6630B4E9A6C50F45CB4FB2527F44E8895D7CE6303C9E`。原始记录见 `target/deck-final-solid.json`、`target/deck-final-acrylic.json`。纯色采样未测出 CPU 时间增量。数据仅统计应用进程，不含 DWM 合成开销，不能据此推断长期常驻或游戏帧时间。
