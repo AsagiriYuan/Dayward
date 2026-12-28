@@ -1,5 +1,6 @@
 use super::*;
 mod interaction;
+mod lifecycle;
 mod motion;
 mod occlusion;
 mod studio;
@@ -117,6 +118,10 @@ pub(super) fn schedule(
     data: &Store,
     launch: login::Launch,
 ) {
+    if lifecycle::requested() {
+        lifecycle::start(ui, cards.clone(), test_tray);
+        return;
+    }
     if interaction::requested() {
         interaction::start(ui);
         return;
@@ -1899,6 +1904,20 @@ fn native_flow() {
     let _cleanup = Cleanup;
     let path = test_dir.path().join("members.json");
     store::TEST_PATH.set(path.clone()).unwrap();
+    if lifecycle::requested() {
+        studio::seed();
+        let mut initial = store::load().unwrap();
+        for member in initial.members.iter_mut().take(3) {
+            member.pinned = true;
+        }
+        store::save(&initial).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        run().unwrap();
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
+        assert!(lifecycle::completed(), "early exit during lifecycle test");
+        assert_eq!(std::fs::read(path).unwrap(), before, "profile changed");
+        return;
+    }
     if interaction::requested() {
         interaction::seed();
         run().unwrap();

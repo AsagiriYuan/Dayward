@@ -85,6 +85,21 @@ cargo test --release --locked native_tests::native_flow -- --ignored --test-thre
 
 每轮在 1120 × 760 逻辑像素下，交替点击「桌面组件」与「我的订阅」12 次，随后做 20 次快速反向切换，向下滚动 100 次。测试检查目标页面、末项可点击、方向键跨屏和筛选结果。记录 `paint_us` 后的阶段名及各次 WM_PAINT 处理完成时距本阶段输入开始的微秒数。各段首值用于比较首次重绘，其余相邻差值用于比较同段重绘间隔，不跨段求差。滚动段的重绘序列相对于首个滚动输入计算。另读 `wheel_us` 获取每次滚动事件派发至下次重绘完成的微秒数。若下一次输入到达前未见重绘则记为 null，触及边界时尤其需要区分无位移与卡顿。对比前后使用同一缩放、同一优化等级，各至少三轮。软件重绘间隔不能用来推算显示器实际呈现帧率。
 
+### 反复切页与托盘恢复
+
+在单独的 PowerShell 7 进程中执行。测试会显示窗口并通过托盘唤回主窗，请使用空闲的交互桌面。仅使用测试存档、测试注册表路径及独立托盘标识。轮数可设为 1 到 1000，勿与其他专项变量混用。
+
+```powershell
+$env:DAYWARD_RUN_GUI_TEST = '1'
+$env:DAYWARD_LIFECYCLE_TEST = '100'
+New-Item -ItemType Directory -Force target | Out-Null
+cargo test --release --locked native_tests::native_flow -- --ignored --test-threads=1 --nocapture *>target/lifecycle.log
+if ($LASTEXITCODE) { Get-Content target/lifecycle.log -Tail 20; throw 'Lifecycle test failed' }
+Get-Content target/lifecycle.log | Where-Object { $_ -match '^life,' } | Set-Content target/lifecycle.csv
+```
+
+每轮通过 Slint 切换设置、账本和编辑器，回到首页采样。每十轮和最后一轮额外显示三卡，发送关闭请求，经托盘打开窗口，再隐藏三卡。最后一轮另等三秒复采。记录启动后的毫秒数、专用字节、进程句柄、GDI 和 USER 对象数。可见性异常、提前退出或存档字节变化会导致失败。资源趋势需单独检查，建议对照首个完整十轮与后续相同状态，排除首次加载。此测试不测空闲 CPU、长期静默唤醒或游戏帧时间。
+
 ### 空闲资源测量
 
 使用 PowerShell 7。默认脚本测量正式 Release，要求先退出所有循日实例。日常实例需要继续运行时，可在源代码副本中构建隔离版。它使用独立的进程互斥量、托盘接收窗口和登录配置路径，启动时检查临时数据目录。两种方式都使用三条模拟订阅。隔离版不应作为发行包。
