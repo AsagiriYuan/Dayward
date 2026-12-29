@@ -4,6 +4,7 @@ mod interaction;
 mod lifecycle;
 mod motion;
 mod occlusion;
+mod rollover;
 mod studio;
 use slint::Model;
 use windows_sys::Win32::{
@@ -119,6 +120,10 @@ pub(super) fn schedule(
     data: &Store,
     launch: login::Launch,
 ) {
+    if rollover::requested() {
+        rollover::start(ui.clone_strong(), cards.current(), test_tray);
+        return;
+    }
     if cadence::requested() {
         cadence::start(ui);
         return;
@@ -1942,6 +1947,13 @@ fn native_flow() {
     let _cleanup = Cleanup;
     let path = test_dir.path().join("members.json");
     store::TEST_PATH.set(path.clone()).unwrap();
+    if rollover::requested() {
+        rollover::seed();
+        run().unwrap();
+        assert!(PROBE_ERROR.get().is_none(), "{:?}", PROBE_ERROR.get());
+        rollover::verify();
+        return;
+    }
     if lifecycle::requested() {
         studio::seed();
         let mut initial = store::load().unwrap();

@@ -1,9 +1,13 @@
 //! All dates are local. Only a pending reminder needs a quiet-hours or retry timer.
 use crate::{Board, Store, clock, persist, store::Member, tray};
-use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Timelike};
+use chrono::{DateTime, Days, NaiveDate, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Timer, TimerMode};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 const LEADS: [u8; 3] = [1, 3, 7];
 
@@ -120,7 +124,7 @@ fn submit(
     for &(index, lead) in due {
         saved.members[index].reminded_days.push(lead);
     }
-    save(&saved).map_err(|_| "提醒已提交，但记录未能保存。重启后可能重复提醒。")
+    save(&saved).map_err(|_| UNSAVED)
 }
 
 fn retry(ui: &Board, timer: &Timer, delay: Duration) {
@@ -132,9 +136,54 @@ fn retry(ui: &Board, timer: &Timer, delay: Duration) {
     });
 }
 
-fn check(ui: &Board, data: &RefCell<Store>, tray: Option<&tray::Tray>, timer: &Timer) {
+const RETRY: Duration = Duration::from_secs(300);
+const UNSAVED: &str = "提醒已提交，记录保存失败，稍后重试。重启后可能重复提醒。";
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_NOTICES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+fn deliver(tray: Option<&tray::Tray>, body: &str) -> bool {
+    #[cfg(test)]
+    if TEST_NOTICES.with_borrow_mut(|sink| {
+        if let Some(messages) = sink {
+            messages.push(body.to_owned());
+            return true;
+        }
+        false
+    }) {
+        return true;
+    }
+    tray.is_some_and(|t| t.notify("循日 · 会员即将到期", body))
+}
+
+fn can_notify() -> bool {
+    #[cfg(test)]
+    if TEST_NOTICES.with_borrow(Option::is_some) {
+        return true;
+    }
+    tray::can_notify()
+}
+
+fn check(
+    ui: &Board,
+    data: &RefCell<Store>,
+    tray: Option<&tray::Tray>,
+    timer: &Timer,
+    unsaved: &Cell<bool>,
+) {
     timer.stop();
     ui.set_reminder_status("".into());
+    // Acknowledged reminders are already excluded from plan(). Retry their
+    // persistence independently, using the latest state and normal revision guard.
+    if unsaved.get() {
+        unsaved.set(crate::store::save(&data.borrow()).is_err());
+        if unsaved.get() {
+            ui.set_reminder_status(UNSAVED.into());
+            retry(ui, timer, RETRY);
+        }
+    }
     let settings = data.borrow().reminders;
     if !settings.enabled {
         ui.set_reminder_summary("在到期前 1、3 或 7 天提醒，可多选。".into());
@@ -142,10 +191,10 @@ fn check(ui: &Board, data: &RefCell<Store>, tray: Option<&tray::Tray>, timer: &T
     }
     if !ui.invoke_sync_tray() {
         ui.set_reminder_summary("系统托盘不可用，稍后重试。".into());
-        retry(ui, timer, Duration::from_secs(300));
+        retry(ui, timer, RETRY);
         return;
     }
-    let now = Local::now();
+    let now = clock::now();
     let plan = plan(settings, &data.borrow().members, now.date_naive());
     let summary = plan.next.map_or_else(
         || "暂无待提醒的会员".to_string(),
@@ -167,16 +216,28 @@ fn check(ui: &Board, data: &RefCell<Store>, tray: Option<&tray::Tray>, timer: &T
         };
         ui.set_reminder_summary(summary.into());
         if let Ok(delay) = (end - now).to_std() {
-            retry(ui, timer, delay);
+            retry(
+                ui,
+                timer,
+                if unsaved.get() {
+                    delay.min(RETRY)
+                } else {
+                    delay
+                },
+            );
         }
         return;
     }
-    let result = if tray::can_notify() {
+    let result = if can_notify() {
         submit(
             data,
             &plan.due,
-            |body| tray.is_some_and(|t| t.notify("循日 · 会员即将到期", body)),
-            crate::store::save,
+            |body| deliver(tray, body),
+            |state| {
+                let result = crate::store::save(state);
+                unsaved.set(result.is_err());
+                result
+            },
         )
     } else {
         Err("Windows 暂不适合显示通知，稍后重试。")
@@ -187,7 +248,7 @@ fn check(ui: &Board, data: &RefCell<Store>, tray: Option<&tray::Tray>, timer: &T
         }
         Err(message) => {
             ui.set_reminder_status(message.into());
-            retry(ui, timer, Duration::from_secs(300));
+            retry(ui, timer, RETRY);
         }
     }
 }
@@ -198,7 +259,10 @@ pub fn bind(ui: &Board, data: &Rc<RefCell<Store>>, tray: Option<Rc<tray::Tray>>)
     let state = data.clone();
     let timer = Timer::default();
     let shell = tray.clone();
-    ui.on_check_reminders(move || check(&weak.unwrap(), &state, shell.as_deref(), &timer));
+    let unsaved = Cell::new(false);
+    ui.on_check_reminders(move || {
+        check(&weak.unwrap(), &state, shell.as_deref(), &timer, &unsaved)
+    });
     let weak = ui.as_weak();
     let state = data.clone();
     ui.on_save_reminders(move || {
