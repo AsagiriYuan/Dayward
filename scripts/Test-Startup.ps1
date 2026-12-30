@@ -94,7 +94,15 @@ function Get-ProfileSnapshot([string]$Folder) {
 
 $temp = [IO.Directory]::CreateTempSubdirectory('dayward-startup-')
 try {
-    foreach ($case in 'empty','preview-1','format-2','format-3','corrupt','missing','unsupported','both-damaged') {
+    $errors = @{
+        'unsupported' = '存档版本 999 不受支持'
+        'both-damaged' = '没有可恢复的备份'
+        'no-backup' = '主存档无法读取，且没有备份'
+        'only-bad-backup' = '没有可恢复的备份'
+    }
+    $recoverable = 'corrupt','missing','duplicate-id'
+    $normal = 'empty','preview-1','format-2','format-3','valid-with-bad-backup'
+    foreach ($case in ($normal + $recoverable + @($errors.Keys | Sort-Object))) {
         Write-Host "Checking $case"
         $local = Join-Path $temp.FullName "循日 测试 $case"
         $data = Join-Path $local 'Dayward'
@@ -106,8 +114,8 @@ try {
             continue
         }
         New-Item -ItemType Directory -Path $data | Out-Null
-        $recovery = $case -in 'corrupt','missing','unsupported','both-damaged'
-        $fixture = if ($recovery) { 'format-3' } else { $case }
+        $recovery = $case -in $recoverable -or $errors.ContainsKey($case)
+        $fixture = if ($recovery -or $case -eq 'valid-with-bad-backup') { 'format-3' } else { $case }
         $dest = if ($recovery) { $backup } else { $save }
         $raw = Get-Content -Raw -LiteralPath "$PSScriptRoot/../tests/fixtures/$fixture.json"
         if ($fixture -eq 'format-3') {
@@ -115,19 +123,33 @@ try {
             $raw = $raw.Replace('"enabled": true','"enabled": false')
             if (($raw | ConvertFrom-Json).reminders.enabled) { throw 'Unsafe fixture' }
         }
-        if ($fixture -eq 'format-3') { [IO.File]::WriteAllText($dest,$raw) }
-        else { Copy-Item -LiteralPath "$PSScriptRoot/../tests/fixtures/$fixture.json" -Destination $dest }
-        $before = (Get-FileHash $dest).Hash
+        if ($fixture -ne 'format-3') {
+            Copy-Item -LiteralPath "$PSScriptRoot/../tests/fixtures/$fixture.json" -Destination $dest
+        } elseif ($case -ne 'no-backup') {
+            [IO.File]::WriteAllText($dest,$raw)
+        }
+        if ($case -in 'both-damaged','only-bad-backup','valid-with-bad-backup') {
+            [IO.File]::WriteAllText($backup,'{"version":')
+        }
         if ($recovery) {
+            $blocked = $errors.ContainsKey($case)
+            if (!$blocked) { $before = (Get-FileHash $backup).Hash }
+            $hasPrimary = $case -notin 'missing','only-bad-backup'
             if ($case -eq 'unsupported') {
                 [IO.File]::WriteAllText($save,'{"version":999,"members":[]}')
-            } elseif ($case -ne 'missing') {
+            } elseif ($case -eq 'duplicate-id') {
+                $profile = $raw | ConvertFrom-Json
+                $copy = $profile.members[0].PSObject.Copy()
+                $copy.uid = [guid]::NewGuid().ToString()
+                # Only the numeric member id should conflict, not payment ids.
+                $copy.PSObject.Properties.Remove('payments')
+                $profile.members += $copy
+                [IO.File]::WriteAllText($save,($profile | ConvertTo-Json -Depth 32))
+            } elseif ($hasPrimary) {
                 [IO.File]::WriteAllText($save,'{"version":3,"members":[')
             }
-            if ($case -eq 'both-damaged') { [IO.File]::WriteAllText($backup,'{"version":') }
-            $blocked = $case -in 'unsupported','both-damaged'
             $manual = if ($blocked) { 'error' } else { 'cancel' }
-            $expectedError = if ($case -eq 'unsupported') { '存档版本 999 不受支持' } else { '没有可恢复的备份' }
+            $expectedError = $errors[$case]
             $baseline = Get-ProfileSnapshot $data
             foreach ($answer in 'quiet',$manual) {
                 Invoke-DaywardStartup $local $answer $expectedError
@@ -136,15 +158,16 @@ try {
                 }
             }
             if ($blocked) { continue }
-            if ($case -eq 'corrupt') { $bad = (Get-FileHash $save).Hash }
+            if ($hasPrimary) { $bad = (Get-FileHash $save).Hash }
             Invoke-DaywardStartup $local 'restore'
             $archives = @(Get-ChildItem $data -Filter 'members.corrupt-*')
             if ((Get-FileHash $backup).Hash -ne $before -or (Get-FileHash $save).Hash -ne $before -or
-                ($case -eq 'corrupt' -and ($archives.Count -ne 1 -or (Get-FileHash $archives[0].FullName).Hash -ne $bad)) -or
-                ($case -eq 'missing' -and $archives.Count)) { throw 'Recovery changed original bytes' }
+                ($hasPrimary -and ($archives.Count -ne 1 -or (Get-FileHash $archives[0].FullName).Hash -ne $bad)) -or
+                (!$hasPrimary -and $archives.Count)) { throw 'Recovery changed original bytes' }
         }
+        $snapshot = Get-ProfileSnapshot $data
         Invoke-DaywardStartup $local
-        if ((Get-FileHash $save).Hash -ne $before) { throw "$case was rewritten on read" }
+        if ((Get-ProfileSnapshot $data) -cne $snapshot) { throw "$case was rewritten on read" }
     }
     Write-Host 'All startup and recovery checks passed'
 } finally {
