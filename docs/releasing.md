@@ -25,6 +25,8 @@ $env:DAYWARD_FORM_PREVIEW_DIR = Join-Path $PWD 'target/screenshots'
 cargo test --locked --release -- --include-ignored --test-threads=1
 ```
 
+常规原生流程末尾会模拟混合 DPI 双屏。为查看位置和尺寸，在上方命令的最后追加 `--nocapture`，检查 9 条 `Simulated display scale` 输出。拖到 150% 副屏后锁定，断开副屏，按 125%、175%、200% 恢复和调整，再断开并以 100%、150% 接回。最后一次应回到初次拖动的坐标和尺寸。每步校验窗口、快照、无边框、透明边缘、锁定状态和原始存档。运行 `./scripts/Test-Display.ps1` 可另测主窗口五档缩放。两项测试都不改变系统显示设置。
+
 ### 从 ZIP 验证首次启动和升级
 
 在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本校验 ZIP 后解压到含空格的中文目录，调用 `Test-Startup.ps1`。测试覆盖空目录、Preview 1、格式 2、格式 3、损坏主档、缺失主档、新版本主档附带旧备份、主档和备份同时损坏。格式 3 样本在临时副本中关闭提醒，避免关闭窗口后驻留托盘。脚本核对主窗口、响应、正常退出和文件哈希。异常样本先以静默模式启动并验证退出。手动启动时，可恢复样本分别测试取消、恢复和重开，其余样本验证启动错误对话框。静默退出、取消或报错后比对目录中的文件名和哈希。实际写入升级与金额由 `cargo test --locked --release upgrade_preview_profiles` 验证。

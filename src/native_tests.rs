@@ -1441,7 +1441,7 @@ fn verify_quiet_shell(
 fn verify_mixed_dpi(ui: Board, card: Card, tray: Rc<tray::Tray>) {
     use std::time::Duration;
     use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
-    let check = |card: &Card, origin: (i32, i32), size: (u32, u32), scale: f32| {
+    fn check(card: &Card, origin: (i32, i32), size: (u32, u32), scale: f32) {
         let mut rect = RECT::default();
         assert_ne!(
             unsafe { GetWindowRect(desktop::hwnd(card.window()).unwrap(), &mut rect) },
@@ -1472,7 +1472,34 @@ fn verify_mixed_dpi(ui: Board, card: Card, tray: Rc<tray::Tray>) {
         assert!(desktop::has_no_frame(card.window()));
         assert!(desktop::uses_alpha_edges(card.window()));
         eprintln!("Simulated display scale {scale}, physical card {size:?} at {origin:?}");
-    };
+    }
+    // Keep the original 150% drag anchor across temporary fallback, edge
+    // clamping on a small high-DPI work area, and repeated resume events.
+    fn next(ui: Board, card: Card, tray: Rc<tray::Tray>, bytes: Vec<u8>, step: usize) {
+        let (secondary, origin, size, scale) = match step {
+            0 | 4 => (None, (358, 24), (258, 116), 1.),
+            1 => (Some((660, 120)), (785, 125), (323, 145), 1.25),
+            2 => (Some((640, 168)), (807, 175), (452, 203), 1.75),
+            3 => (Some((640, 192)), (740, 200), (516, 232), 2.),
+            5 => (Some((640, 96)), (740, 100), (258, 116), 1.),
+            6 => (Some((640, 144)), (790, 150), (387, 174), 1.5),
+            _ => return tray.invoke(tray::Action::Exit),
+        };
+        placement::test_layout(secondary);
+        tray.simulate_display_change();
+        if step == 0 {
+            tray::request_layout();
+            tray::request_layout();
+        } else {
+            tray.simulate_resume();
+        }
+        slint::Timer::single_shot(Duration::from_millis(350), move || {
+            check(&card, origin, size, scale);
+            assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), bytes);
+            assert!(ui.get_desktop_locked());
+            next(ui, card, tray, bytes, step + 1);
+        });
+    }
     let wait = Duration::from_millis(350);
     ui.invoke_lock_desktop(false);
     ui.invoke_reset_style();
@@ -1487,21 +1514,7 @@ fn verify_mixed_dpi(ui: Board, card: Card, tray: Rc<tray::Tray>) {
             check(&card, (790, 150), (387, 174), 1.5);
             ui.invoke_lock_desktop(true);
             let bytes = std::fs::read(store::path().unwrap()).unwrap();
-            placement::test_layout(None);
-            tray::request_layout();
-            tray::request_layout();
-            slint::Timer::single_shot(wait, move || {
-                check(&card, (358, 24), (258, 116), 1.);
-                assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), bytes);
-                placement::test_layout(Some((660, 120)));
-                tray::request_layout();
-                slint::Timer::single_shot(wait, move || {
-                    check(&card, (785, 125), (323, 145), 1.25);
-                    assert_eq!(std::fs::read(store::path().unwrap()).unwrap(), bytes);
-                    assert!(ui.get_desktop_locked());
-                    tray.invoke(tray::Action::Exit);
-                });
-            });
+            next(ui, card, tray, bytes, 0);
         });
     });
 }
