@@ -47,6 +47,15 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 cargo test --locked --release native_tests::native_flow -- --ignored --test-threads=1 --nocapture
 ```
 
+也可在 PowerShell 7.4 或更高版本中使用下列脚本。每一轮启动独立的测试进程，日志保存在 `target/occlusion`。默认仅运行静默遮挡测试，显式选择 Borderless 才会切换前台窗口。请在空闲桌面依次运行。
+
+```powershell
+./scripts/Test-Occlusion.ps1 -Mode Passive -Repeat 3
+./scripts/Test-Occlusion.ps1 -Mode Borderless -Repeat 3
+```
+
+每种材质取样 18 次，间隔约 50 毫秒。每次核对卡片可见、非置顶、禁止激活，以及中心和四角的窗口命中结果。每种材质分别模拟任务栏重建和系统唤醒。另用 Windows 前台切换事件检查采样间隙，仅监听测试进程。静默模式从启动前开始监听。无边框模式在确认测试窗已获得前台后开始监听。若前台基线不成立，该轮不能作为通过依据。
+
 外部窗口测试期间保持一个足够覆盖测试卡的普通应用在前台，切换窗口、窗口移出卡片或被其他浮层遮挡都会使结果无效。仅检查窗口句柄、覆盖范围、卡片材质与后台状态，不采集前台应用内容。
 
 单独复核托盘时，在设置 `DAYWARD_RUN_GUI_TEST` 的会话中执行 `cargo test --locked --release tray::tests::native_icon_lifecycle -- --ignored --test-threads=1 --nocapture`。测试只操作临时创建的图标。
