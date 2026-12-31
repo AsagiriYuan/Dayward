@@ -8,7 +8,7 @@
 
 Windows 11 x64 · 本地存储 · 无需登录
 
-[下载 Windows 候选版](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.2.0-rc.1)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
+[下载 Windows 候选版](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.2.0-rc.2)　·　[使用手册](docs/guide.md)　·　[更新记录](CHANGELOG.md)　·　[反馈问题](https://github.com/AsagiriYuan/Dayward/issues)
 
 [![Windows](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml/badge.svg?branch=main)](https://github.com/AsagiriYuan/Dayward/actions/workflows/windows-preview.yml)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-21644e)](LICENSE)
@@ -17,7 +17,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**当前可下载版本为 Studio · v0.2.0-rc.1**，适用于 Windows 11 x64。[下载 ZIP](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip) · [SHA-256 校验文件](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip.sha256) · [历史版本](https://github.com/AsagiriYuan/Dayward/releases)
+**当前可下载版本为 Studio · v0.2.0-rc.2**，适用于 Windows 11 x64。[下载 ZIP](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.2/Dayward-v0.2.0-rc.2-windows-x64.zip) · [SHA-256 校验文件](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.2/Dayward-v0.2.0-rc.2-windows-x64.zip.sha256) · [历史版本](https://github.com/AsagiriYuan/Dayward/releases)
 
 升级前请先[导出备份](#数据与升级)，并从托盘退出旧版。完整解压后再运行，新旧版本共用同一份本机存档。
 
@@ -69,7 +69,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 将 ZIP 与同名的 `.sha256` 文件放在同一目录，在 PowerShell 中运行以下命令。返回 `True` 表示哈希一致。
 
 ```powershell
-$file = 'Dayward-v0.2.0-rc.1-windows-x64.zip'
+$file = 'Dayward-v0.2.0-rc.2-windows-x64.zip'
 (Get-FileHash $file -Algorithm SHA256).Hash -eq (Get-Content "$file.sha256").Split(' ')[0]
 ```
 

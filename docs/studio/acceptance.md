@@ -331,3 +331,15 @@ c18b65000bc3919bffd8ba6ad45667379c3db8d810dc06c942bb9ba1a8c11f05  Dayward-v0.2.0
 - ZIP 共 9,206,629 字节，SHA-256 为 a9965be1b74bd39c52826272323762fbbeb41e5c0e516caa027a56ea48e584dc。已校验版本、校验文件和包内四项内容，解压至含中文与空格的路径并复核可执行文件。修改副本内的试用说明后，保留原校验文件和重新计算校验文件两种情况都被拦截。
 - 独立标识的基准程序执行 12 个启动场景全部通过。新增有效主档搭配损坏备份、重复编号、主档损坏且无备份、仅剩损坏备份。正常重开后也检查目录文件名及内容哈希。Release 存档专项 14 项通过，含旧版升级与付款记录保留。
 - 日常版仍在运行，未从候选 ZIP 直接启动。需在无驻留实例的 Windows 环境执行 Test-Package.ps1 -SmokeTest，确认真实包通过扩展后的全部场景。未发布。
+
+## v0.2.0-rc.2 公开预发布验收
+
+[PR #2](https://github.com/AsagiriYuan/Dayward/pull/2) 合并后，标签指向提交 `dcada4961708f692f2afaaabc7e1fb15c157129d`，与已验收分支的文件树一致。[标签构建](https://github.com/AsagiriYuan/Dayward/actions/runs/52916158847) 通过格式、Clippy 和 59 项非交互测试。两项交互测试在本地完整回归中通过。Windows 构建机从该次 ZIP 解压运行，12 个启动与恢复场景全部通过。
+
+从[公开预发布页](https://github.com/AsagiriYuan/Dayward/releases/tag/v0.2.0-rc.2)重新下载 ZIP 和校验文件。ZIP 共 9,115,403 字节，SHA-256 与发布说明、校验文件及标签构建日志一致。解压后核对程序版本和预发布标识，许可证、试用说明及第三方声明与本地对应文件一致。
+
+```text
+cd8a91e25ee01ae71b1acdbcb9a8814745446f1d591cf4b5cf8a90e10cdaee25  Dayward-v0.2.0-rc.2-windows-x64.zip
+```
+
+本次未验证真实游戏帧时间、物理多屏热插拔、真实休眠及跨夜驻留。
