@@ -165,7 +165,7 @@ fn default_appearance() -> i32 {
     2
 }
 pub fn today() -> NaiveDate {
-    Local::now().date_naive()
+    crate::clock::now().date_naive()
 }
 #[cfg(test)]
 pub static TEST_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();

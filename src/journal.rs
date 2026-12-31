@@ -34,6 +34,13 @@ fn grid(
 pub fn refresh(ui: &Board) {
     let now = today();
     let start = now.with_day(1).unwrap();
+    // An explicit date filter belongs to an absolute month, even after midnight.
+    // Manual month navigation clears the filter before calling refresh.
+    if let Ok(picked) = NaiveDate::parse_from_str(&ui.get_picked_date(), "%Y-%m-%d") {
+        ui.set_month_offset(
+            (picked.year() - now.year()) * 12 + picked.month() as i32 - now.month() as i32,
+        );
+    }
     let offset = ui.get_month_offset();
     let month = if offset >= 0 {
         start.checked_add_months(Months::new(offset as u32))

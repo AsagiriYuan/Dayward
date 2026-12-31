@@ -4,6 +4,10 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
+use windows_sys::Win32::UI::{
+    Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
+    WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT, WS_EX_NOACTIVATE},
+};
 use windows_sys::Win32::{
     Foundation::POINT,
     UI::WindowsAndMessaging::{
@@ -15,6 +19,62 @@ use windows_sys::Win32::{
 const PER_MATERIAL: usize = 18;
 const MATERIALS: [i32; 2] = [0, 1];
 static PASSED: AtomicUsize = AtomicUsize::new(0);
+
+// Catch brief focus steals between samples. Only subscribe to this test
+// process. Passive mode permits no Dayward foreground window, even at launch.
+struct FocusWatch(HWINEVENTHOOK);
+
+thread_local! {
+    static ALLOWED: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static UNEXPECTED: Cell<u32> = const { Cell::new(0) };
+}
+
+unsafe extern "system" fn foreground_event(
+    _: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    if !hwnd.is_null() && hwnd != ALLOWED.get() {
+        UNEXPECTED.set(UNEXPECTED.get().saturating_add(1));
+    }
+}
+
+impl FocusWatch {
+    fn start(allowed: HWND) -> Result<Self, String> {
+        ALLOWED.set(allowed);
+        UNEXPECTED.set(0);
+        let handle = unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                std::ptr::null_mut(),
+                Some(foreground_event),
+                std::process::id(),
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        if handle.is_null() {
+            return Err(format!(
+                "Foreground event hook: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(Self(handle))
+    }
+}
+
+impl Drop for FocusWatch {
+    fn drop(&mut self) {
+        unsafe {
+            UnhookWinEvent(self.0);
+        }
+    }
+}
 
 pub fn start(ui: Board, card: Card, tray: Rc<tray::Tray>) {
     PASSED.store(0, Ordering::Relaxed);
@@ -31,17 +91,22 @@ pub fn start(ui: Board, card: Card, tray: Rc<tray::Tray>) {
             ));
             return;
         }
-        sample(ui, card, tray, 0);
+        match FocusWatch::start(foreground) {
+            Ok(watch) => sample(ui, card, tray, 0, watch),
+            Err(reason) => abort_probe(reason),
+        }
     });
 }
 
-fn sample(ui: Board, card: Card, tray: Rc<tray::Tray>, n: usize) {
+fn sample(ui: Board, card: Card, tray: Rc<tray::Tray>, n: usize, watch: FocusWatch) {
     let material = MATERIALS[n / PER_MATERIAL];
     if n.is_multiple_of(PER_MATERIAL) {
         ui.set_desktop_material(material);
         ui.invoke_appearance_changed();
         // Exercise delayed card reattachment while the cover is still in front.
         tray.simulate_taskbar(true);
+    } else if n % PER_MATERIAL == PER_MATERIAL / 2 {
+        tray.simulate_resume();
     }
     let board = desktop::hwnd(ui.window()).unwrap();
     if !ui.window().is_fullscreen() {
@@ -52,12 +117,17 @@ fn sample(ui: Board, card: Card, tray: Rc<tray::Tray>, n: usize) {
     }
     PASSED.fetch_add(1, Ordering::Relaxed);
     if n + 1 == PER_MATERIAL * MATERIALS.len() {
+        // Stop observing before deliberately returning focus to the desktop.
+        drop(watch);
         ui.window().set_fullscreen(false);
         ui.invoke_desktop();
+        // The next native_flow restart verifies the original solid fixture.
+        ui.set_desktop_material(0);
+        ui.invoke_appearance_changed();
         slint::quit_event_loop().unwrap();
     } else {
         slint::Timer::single_shot(Duration::from_millis(50), move || {
-            sample(ui, card, tray, n + 1)
+            sample(ui, card, tray, n + 1, watch)
         });
     }
 }
@@ -70,7 +140,11 @@ pub fn assert_complete() {
     } else {
         "Borderless"
     };
-    eprintln!("{mode} focus and occlusion: {passed}/{total}");
+    eprintln!(
+        "{mode} focus and occlusion: {passed}/{total}, unexpected foreground events: {}",
+        UNEXPECTED.get()
+    );
+    assert_eq!(UNEXPECTED.get(), 0);
     assert_eq!(passed, total);
 }
 
@@ -103,6 +177,7 @@ pub fn run_passive() {
     );
     data.desktop_enabled = true;
     store::save(&data).unwrap();
+    let _watch = FocusWatch::start(std::ptr::null_mut()).unwrap();
     run_with_launch(login::Launch::Quiet).unwrap();
     if let Some(error) = PROBE_ERROR.get() {
         panic!("Passive desktop test: {error}");
@@ -125,6 +200,8 @@ fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: us
         ui.set_desktop_material(material);
         ui.invoke_appearance_changed();
         tray.simulate_taskbar(true);
+    } else if n % PER_MATERIAL == PER_MATERIAL / 2 {
+        tray.simulate_resume();
     }
     let card = cards.current();
     if ui.window().is_visible() {
@@ -148,6 +225,12 @@ fn passive_sample(ui: Board, cards: Rc<deck::Cards>, tray: Rc<tray::Tray>, n: us
 }
 
 fn check_cover(ui: &Board, card: &Card, cover: HWND, material: i32) -> Result<(), String> {
+    if UNEXPECTED.get() != 0 {
+        return Err(format!(
+            "Unexpected Dayward activation events: {}",
+            UNEXPECTED.get()
+        ));
+    }
     let deck = desktop::hwnd(card.window())?;
     let mut r = RECT::default();
     unsafe {
@@ -158,9 +241,13 @@ fn check_cover(ui: &Board, card: &Card, cover: HWND, material: i32) -> Result<()
                 foreground == deck
             ));
         }
+        let style = GetWindowLongW(deck, GWL_EXSTYLE) as u32;
+        if style & WS_EX_NOACTIVATE == 0 {
+            return Err("Card lost WS_EX_NOACTIVATE".into());
+        }
         if IsWindowVisible(deck) == 0
             || GetWindowRect(deck, &mut r) == 0
-            || GetWindowLongW(deck, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
+            || style & WS_EX_TOPMOST != 0
         {
             return Err("Card hidden or topmost".into());
         }

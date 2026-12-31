@@ -120,7 +120,7 @@ fn apply_appearance(ui: &Board, card: &Card) {
     let scheme = match ui.get_appearance() {
         0 => 0,
         1 => 1,
-        3 if clock::daytime(&chrono::Local::now()) => 0,
+        3 if clock::daytime(&clock::now()) => 0,
         3 => 1,
         _ => 2,
     };

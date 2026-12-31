@@ -17,7 +17,7 @@ Windows 11 x64 · 本地存储 · 无需登录
 
 </div>
 
-**Studio · v0.2.0-rc.1** 是 Windows 11 x64 预发布版。[下载 ZIP](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip) · [SHA-256 校验文件](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip.sha256) · [历史版本](https://github.com/AsagiriYuan/Dayward/releases)
+**当前可下载版本为 Studio · v0.2.0-rc.1**，适用于 Windows 11 x64。[下载 ZIP](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip) · [SHA-256 校验文件](https://github.com/AsagiriYuan/Dayward/releases/download/v0.2.0-rc.1/Dayward-v0.2.0-rc.1-windows-x64.zip.sha256) · [历史版本](https://github.com/AsagiriYuan/Dayward/releases)
 
 升级前请先[导出备份](#数据与升级)，并从托盘退出旧版。完整解压后再运行，新旧版本共用同一份本机存档。
 

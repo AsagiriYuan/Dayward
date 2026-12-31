@@ -9,6 +9,19 @@ pub fn daytime<T: TimeZone>(time: &DateTime<T>) -> bool {
     (DAY_START..NIGHT_START).contains(&time.hour())
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_TIME: std::cell::Cell<Option<DateTime<Local>>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn now() -> DateTime<Local> {
+    #[cfg(test)]
+    if let Some(time) = TEST_TIME.get() {
+        return time;
+    }
+    Local::now()
+}
+
 pub struct Clock {
     timer: Timer,
     update: Box<dyn Fn()>,
@@ -30,7 +43,7 @@ impl Clock {
     }
 
     fn schedule(self: &Rc<Self>) {
-        let now = Local::now();
+        let now = now();
         let delay = next_boundary(&now)
             .and_then(|next| (next - now).to_std().ok())
             .unwrap_or(Duration::from_secs(60));

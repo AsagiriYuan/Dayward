@@ -25,9 +25,11 @@ $env:DAYWARD_FORM_PREVIEW_DIR = Join-Path $PWD 'target/screenshots'
 cargo test --locked --release -- --include-ignored --test-threads=1
 ```
 
+常规原生流程末尾会模拟混合 DPI 双屏。为查看位置和尺寸，在上方命令的最后追加 `--nocapture`，检查 9 条 `Simulated display scale` 输出。拖到 150% 副屏后锁定，断开副屏，按 125%、175%、200% 恢复和调整，再断开并以 100%、150% 接回。最后一次应回到初次拖动的坐标和尺寸。每步校验窗口、快照、无边框、透明边缘、锁定状态和原始存档。运行 `./scripts/Test-Display.ps1` 可另测主窗口五档缩放。两项测试都不改变系统显示设置。
+
 ### 从 ZIP 验证首次启动和升级
 
-在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本校验 ZIP 后解压到含空格的中文目录，调用 `Test-Startup.ps1`。测试覆盖空目录、Preview 1、格式 2、格式 3、损坏主档、缺失主档、新版本主档附带旧备份、主档和备份同时损坏。格式 3 样本在临时副本中关闭提醒，避免关闭窗口后驻留托盘。脚本核对主窗口、响应、正常退出和文件哈希。异常样本先以静默模式启动并验证退出。手动启动时，可恢复样本分别测试取消、恢复和重开，其余样本验证启动错误对话框。静默退出、取消或报错后比对目录中的文件名和哈希。实际写入升级与金额由 `cargo test --locked --release upgrade_preview_profiles` 验证。
+在可交互桌面退出已有循日实例，执行 `./scripts/Test-Package.ps1 -SmokeTest`。脚本校验 ZIP 后解压到含空格的中文目录，调用 `Test-Startup.ps1`。共 12 个场景。正常启动覆盖空目录、Preview 1、格式 2、格式 3、有效主档附带损坏备份。可恢复场景包括主档损坏、主档缺失、会员编号重复。阻止启动的场景包括新版本主档附带旧备份、主档和备份同时损坏、主档损坏且无备份、仅剩损坏备份。格式 3 样本在临时副本中关闭提醒，避免关闭窗口后驻留托盘。脚本核对主窗口、响应、正常退出和文件哈希。异常样本先以静默模式启动并验证退出。手动启动时，可恢复样本分别测试取消、恢复和重开，其余样本验证启动错误对话框。静默退出、取消、报错及正常重开后比对存档目录中的文件名和哈希。实际写入升级与金额由 `cargo test --locked --release upgrade_preview_profiles` 验证。
 
 已有实例仍在使用时，可先运行 `./scripts/New-BenchmarkBuild.ps1`，成功后运行 `./scripts/Test-Startup.ps1`。此模式使用隔离的单实例标识、托盘和登录启动注册表路径。每次修改应用后重新构建隔离版。结果单独记录，正式包启动和全新 Windows 验收仍需另测。
 
@@ -37,6 +39,7 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 
 | 场景 | 额外环境变量 | 验收方法 |
 | --- | --- | --- |
+| 跨日与唤醒 | `DAYWARD_ROLLOVER_TEST` | 模拟闰日午夜、免打扰结束、存档冲突及跨月唤醒。使用临时存档和内存通知记录，不改系统时间，不投递通知 |
 | 首次使用 | `DAYWARD_RUN_FIRST_PAGE` | 独立空存档下点击恢复与添加入口，切换周期单位，保存并清除日期筛选。可将 `DAYWARD_FORM_PREVIEW_DIR` 指向已存在的目录保存截图 |
 | 外部窗口遮挡 | `DAYWARD_RUN_PASSIVE_TEST` | 静默启动，将测试卡放在已有前台应用窗口下方。两种材质各检查 18 次，要求卡片中心和四角一直由同一窗口覆盖，循日保持后台 |
 | 无边框全屏 | `DAYWARD_RUN_OCCLUSION_TEST` | 两种卡片材质各采样 18 次，核对前台窗口、卡片位置命中和置顶状态。期间模拟任务栏重建 |
@@ -45,6 +48,15 @@ cargo test --locked --release -- --include-ignored --test-threads=1
 ```powershell
 cargo test --locked --release native_tests::native_flow -- --ignored --test-threads=1 --nocapture
 ```
+
+也可在 PowerShell 7.4 或更高版本中使用下列脚本。每一轮启动独立的测试进程，日志保存在 `target/occlusion`。默认仅运行静默遮挡测试，显式选择 Borderless 才会切换前台窗口。请在空闲桌面依次运行。
+
+```powershell
+./scripts/Test-Occlusion.ps1 -Mode Passive -Repeat 3
+./scripts/Test-Occlusion.ps1 -Mode Borderless -Repeat 3
+```
+
+每种材质取样 18 次，间隔约 50 毫秒。每次核对卡片可见、非置顶、禁止激活，以及中心和四角的窗口命中结果。每种材质分别模拟任务栏重建和系统唤醒。另用 Windows 前台切换事件检查采样间隙，仅监听测试进程。静默模式从启动前开始监听。无边框模式在确认测试窗已获得前台后开始监听。若前台基线不成立，该轮不能作为通过依据。
 
 外部窗口测试期间保持一个足够覆盖测试卡的普通应用在前台，切换窗口、窗口移出卡片或被其他浮层遮挡都会使结果无效。仅检查窗口句柄、覆盖范围、卡片材质与后台状态，不采集前台应用内容。
 
@@ -161,8 +173,8 @@ $bench = @{ Isolated = $true }
 
 ## 发布步骤
 
-1. 更新 Cargo.toml、Cargo.lock、CHANGELOG.md、README 下载链接与校验示例。复核截图中只有示例数据。
-2. 推送 main 或提交合并请求。[Windows 工作流](../.github/workflows/windows-preview.yml)运行格式、Clippy、非交互测试和构建。Windows 构建机再从 ZIP 解压运行程序，执行八种启动场景。全部通过后才上传构建产物。手动运行仅构建。
+1. 更新 Cargo.toml、Cargo.lock、CHANGELOG.md。发布成功并验证附件后，再更新 README 下载链接与校验示例。复核截图中只有示例数据。
+2. 推送 main 或提交合并请求。[Windows 工作流](../.github/workflows/windows-preview.yml)运行格式、Clippy、非交互测试和构建。Windows 构建机再从 ZIP 解压运行程序，执行 12 种启动场景。全部通过后才上传构建产物。手动运行仅构建。
 3. 在要发布的提交创建带注释的标签，格式为小写 v 加 Cargo.toml 中的完整版本。使用下面的命令推送新标签。
 
 ```powershell
